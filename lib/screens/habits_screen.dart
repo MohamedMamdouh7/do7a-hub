@@ -41,7 +41,7 @@ class HabitsScreen extends StatelessWidget {
         children: [
           CurvedTabHeader(
             title: store.tr('العادات', 'Habits'),
-            subtitle: store.tr('عرض فقط • Habits360', 'Read-only • Habits360'),
+            subtitle: store.tr('متابعة عاداتك اليومية', 'Daily habit progress'),
             onOpenMenu: onOpenMenu,
             actions: [
               IconButton(

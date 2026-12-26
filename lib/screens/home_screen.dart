@@ -131,8 +131,9 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Column(
@@ -140,61 +141,68 @@ class HomeScreen extends StatelessWidget {
                       children: [
                         Text(
                           greeting,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 23,
+                            fontSize: 20,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
                           isAr
                               ? '${todayTasks.length} مهام متبقية • $dueCards بطاقات مراجعة'
                               : '${todayTasks.length} tasks left • $dueCards cards due',
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13),
-                        ),
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.45)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.local_fire_department_rounded, size: 15, color: Colors.orangeAccent),
-                              const SizedBox(width: 4),
-                              Text(
-                                store.tr('سلسلة $displayStreak يوم', '$displayStreak day streak'),
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
-                              ),
-                            ],
-                          ),
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 12.5),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  ProgressRing(
-                    progress: displayTodayPct / 100.0,
-                    size: 76,
-                    strokeWidth: 7,
-                    color: p.tealAccent,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '$displayTodayPct%',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+                  const SizedBox(width: 12),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ProgressRing(
+                        progress: displayTodayPct / 100.0,
+                        size: 62,
+                        strokeWidth: 6,
+                        color: p.tealAccent,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '$displayTodayPct%',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14),
+                            ),
+                            Text(
+                              store.tr('اليوم', 'Today'),
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 9),
+                            ),
+                          ],
                         ),
-                        Text(
-                          store.tr('اليوم', 'Today'),
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 10),
+                      ),
+                      const SizedBox(height: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.45)),
                         ),
-                      ],
-                    ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.local_fire_department_rounded, size: 12, color: Colors.orangeAccent),
+                            const SizedBox(width: 2),
+                            Text(
+                              '${displayStreak}d',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 10),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

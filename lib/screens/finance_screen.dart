@@ -45,7 +45,7 @@ class FinanceScreen extends StatelessWidget {
         children: [
           CurvedTabHeader(
             title: store.tr('المالية', 'Finance'),
-            subtitle: store.tr('عرض فقط • My Finance', 'Read-only • My Finance'),
+            subtitle: store.tr('ملخصك المالي الشهري', 'Monthly financial overview'),
             onOpenMenu: onOpenMenu,
             actions: [
               IconButton(

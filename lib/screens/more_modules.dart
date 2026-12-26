@@ -974,378 +974,358 @@ class SettingsScreen extends StatelessWidget {
       body: Column(
         children: [
           CurvedTabHeader(
-            title: store.tr('المزيد والإعدادات', 'More'),
-            subtitle: store.tr('الأدوات، الربط، النسخ الاحتياطي والأمان', 'Tools, sync, backups & security'),
+            title: store.tr('المزيد', 'More'),
+            subtitle: store.tr('الأدوات، الربط، التخصيص والأمان', 'Tools, sync, layout & security'),
             onOpenMenu: onOpenMenu,
           ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
               children: [
-          SectionHeader(title: store.tr('تخصيص شاشة الهوم', 'Customize Home Screen')),
-          Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: Text(store.tr('المربعات السريعة (2x2)', 'Quick Metrics (2x2)')),
-                  value: store.showHomeMetrics,
-                  onChanged: (v) => store.setHomeWidgetVisibility(metrics: v),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: Text(store.tr('رسم نشاط آخر 7 أيام', 'Last 7 Days Activity')),
-                  value: store.showHomeWeeklyChart,
-                  onChanged: (v) => store.setHomeWidgetVisibility(weeklyChart: v),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: Text(store.tr('مهام اليوم', "Today's Tasks")),
-                  value: store.showHomeTodayTasks,
-                  onChanged: (v) => store.setHomeWidgetVisibility(todayTasks: v),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: Text(store.tr('الملاحظات المثبتة', 'Pinned Notes')),
-                  value: store.showHomePinnedNotes,
-                  onChanged: (v) => store.setHomeWidgetVisibility(pinnedNotes: v),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: Text(store.tr('شريط التطبيقات المرتبطة', 'Connected Apps Strip')),
-                  value: store.showHomeConnectedApps,
-                  onChanged: (v) => store.setHomeWidgetVisibility(connectedApps: v),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionHeader(title: store.tr('المظهر والثيمات (مستوحى من Habit360)', 'Appearance (Habit360 5 Themes)')),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: AppThemeMode.values.map((m) {
-                  final pal = AppPalette.of(m);
-                  final selected = store.themeMode == m;
-                  return ChoiceChip(
-                    selected: selected,
-                    onSelected: (_) => store.setTheme(m),
-                    avatar: CircleAvatar(backgroundColor: pal.tealAccent, radius: 7),
-                    label: Text(m.label(store.isAr)),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionHeader(title: store.tr('ملخص تطبيقاتي (الحل الذهبي v1)', 'Connected Apps Hub (Golden Hybrid v1)')),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(
-                    store.safFolderLinked ? Icons.folder_copy_rounded : Icons.folder_shared_outlined,
-                    color: p.tealAccent,
-                  ),
-                  title: Text(store.tr('مجلد المزامنة الموحد (SAF)', 'Shared Sync Folder (SAF)')),
-                  subtitle: Text(
-                    '${store.syncFolderName}/  •  ${store.safFolderLinked ? store.tr('متصل محلياً (0 KB)', 'Linked offline (0 KB)') : store.tr('اضغط لاختيار مجلد Do7aHubSync', 'Tap to pick Do7aHubSync')}',
-                    style: TextStyle(fontSize: 11, color: p.textSecondary),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.tonalIcon(
-                        icon: const Icon(Icons.folder_open_rounded, size: 17),
-                        label: Text(store.tr('اختيار المجلد', 'Pick Folder')),
-                        onPressed: () async {
-                          final res = await store.pickSafFolderAndSync();
-                          if (!res.picked || !context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(store.tr(
-                                'تم ربط المجلد • ملفات: ${res.found} • محدث: ${res.updated}',
-                                'Folder linked • files: ${res.found} • updated: ${res.updated}',
-                              )),
+                // 1. Appearance & Quick Preferences (clean & always accessible)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          store.tr('المظهر والثيمات', 'Appearance'),
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.textSecondary),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: AppThemeMode.values.map((m) {
+                            final pal = AppPalette.of(m);
+                            return ChoiceChip(
+                              selected: store.themeMode == m,
+                              onSelected: (_) => store.setTheme(m),
+                              avatar: CircleAvatar(backgroundColor: pal.tealAccent, radius: 6),
+                              label: Text(m.label(store.isAr), style: const TextStyle(fontSize: 12)),
+                            );
+                          }).toList(),
+                        ),
+                        const Divider(height: 22),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                title: Text(store.tr('العربية (RTL)', 'Arabic (RTL)'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                                value: store.isAr,
+                                onChanged: (_) => store.toggleLanguage(),
+                              ),
                             ),
-                          );
-                        },
+                            const SizedBox(width: 8),
+                            DropdownButton<String>(
+                              value: store.currency,
+                              underline: const SizedBox.shrink(),
+                              items: ['EGP', 'USD', 'EUR', 'SAR']
+                                  .map((c) => DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(fontSize: 13))))
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) store.setCurrency(v);
+                              },
+                            ),
+                          ],
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(store.tr('إخفاء المبالغ (الخصوصية)', 'Privacy Mode (Hide Amounts)'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                          value: store.privacyMode,
+                          onChanged: (_) => store.togglePrivacy(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // 2. Connected Apps Sync (compact & clean)
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: Icon(
+                          store.safFolderLinked ? Icons.folder_copy_rounded : Icons.folder_shared_outlined,
+                          color: p.tealAccent,
+                        ),
+                        title: Text(store.tr('مجلد المزامنة', 'Sync Folder'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text(
+                          '${store.syncFolderName}/  •  ${store.safFolderLinked ? store.tr('مرتبط محلياً', 'Linked') : store.tr('غير مرتبط', 'Not linked')}',
+                          style: TextStyle(fontSize: 11.5, color: p.textSecondary),
+                        ),
                       ),
-                      FilledButton.icon(
-                        icon: const Icon(Icons.sync_rounded, size: 17),
-                        label: Text(store.tr('مزامنة الآن', 'Sync Now')),
-                        onPressed: () async {
-                          final res = await store.syncFromSafFolder();
-                          if (!context.mounted) return;
-                          final msg = !store.safFolderLinked
-                              ? store.tr('اختر مجلد Do7aHubSync أولاً', 'Pick Do7aHubSync folder first')
-                              : store.tr(
-                                  'تم الفحص: ${res.found} ملف • محدث: ${res.updated} • بدون تغيير: ${res.unchanged}',
-                                  'Checked: ${res.found} • updated: ${res.updated} • unchanged: ${res.unchanged}',
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.tonalIcon(
+                              icon: const Icon(Icons.folder_open_rounded, size: 16),
+                              label: Text(store.tr('اختيار المجلد', 'Pick Folder')),
+                              onPressed: () async {
+                                final res = await store.pickSafFolderAndSync();
+                                if (!res.picked || !context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(store.tr(
+                                      'تم الربط • ملفات: ${res.found} • محدث: ${res.updated}',
+                                      'Linked • files: ${res.found} • updated: ${res.updated}',
+                                    )),
+                                  ),
                                 );
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-                        },
+                              },
+                            ),
+                            FilledButton.icon(
+                              icon: const Icon(Icons.sync_rounded, size: 16),
+                              label: Text(store.tr('مزامنة', 'Sync')),
+                              onPressed: () async {
+                                final res = await store.syncFromSafFolder();
+                                if (!context.mounted) return;
+                                final msg = !store.safFolderLinked
+                                    ? store.tr('اختر مجلد Do7aHubSync أولاً', 'Pick Do7aHubSync folder first')
+                                    : store.tr(
+                                        'محدث: ${res.updated} • بدون تغيير: ${res.unchanged}',
+                                        'Updated: ${res.updated} • unchanged: ${res.unchanged}',
+                                      );
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                              },
+                            ),
+                            TextButton(
+                              onPressed: store.loadSampleExternalSummaries,
+                              child: Text(store.tr('معاينة', 'Preview')),
+                            ),
+                          ],
+                        ),
                       ),
-                      TextButton(
-                        onPressed: store.loadSampleExternalSummaries,
-                        child: Text(store.tr('معاينة', 'Preview')),
+                      ExpansionTile(
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+                        title: Text(store.tr('تفاصيل الملفات (3)', 'Summary Files (3)'), style: TextStyle(fontSize: 13, color: p.textSecondary, fontWeight: FontWeight.w600)),
+                        children: [
+                          ListTile(
+                            dense: true,
+                            leading: Icon(Icons.account_balance_wallet_rounded, size: 18, color: p.tealAccent),
+                            title: const Text('my_finance_summary.json', style: TextStyle(fontSize: 12.5)),
+                            subtitle: Text(
+                              store.myFinanceSummary != null ? 'Hash: ${store.myFinanceSummary!.hash.substring(0, 8)}' : '—',
+                              style: TextStyle(fontSize: 11, color: p.textMuted),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.input_rounded, size: 18),
+                              onPressed: () => _showSummaryImportDialog(context, 'my_finance_summary.json'),
+                            ),
+                          ),
+                          ListTile(
+                            dense: true,
+                            leading: Icon(Icons.track_changes_rounded, size: 18, color: p.primaryAccent),
+                            title: const Text('habits360_summary.json', style: TextStyle(fontSize: 12.5)),
+                            subtitle: Text(
+                              store.habits360Summary != null ? 'Hash: ${store.habits360Summary!.hash.substring(0, 8)}' : '—',
+                              style: TextStyle(fontSize: 11, color: p.textMuted),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.input_rounded, size: 18),
+                              onPressed: () => _showSummaryImportDialog(context, 'habits360_summary.json'),
+                            ),
+                          ),
+                          ListTile(
+                            dense: true,
+                            leading: Icon(Icons.style_rounded, size: 18, color: p.warning),
+                            title: const Text('cardmemo_summary.json', style: TextStyle(fontSize: 12.5)),
+                            subtitle: Text(
+                              store.cardMemoSummary != null ? 'Hash: ${store.cardMemoSummary!.hash.substring(0, 8)}' : '—',
+                              style: TextStyle(fontSize: 11, color: p.textMuted),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.input_rounded, size: 18),
+                              onPressed: () => _showSummaryImportDialog(context, 'cardmemo_summary.json'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.account_balance_wallet_rounded, color: p.tealAccent),
-                  title: const Text('my_finance_summary.json'),
-                  subtitle: Text(
-                    store.myFinanceSummary != null
-                        ? 'Hash: ${store.myFinanceSummary!.hash.substring(0, 8)} • ${store.myFinanceSummary!.month}'
-                        : store.tr('غير مرتبط بعد — اضغط للصق/استيراد', 'Not linked yet — tap to paste/import'),
-                    style: TextStyle(fontSize: 11, color: p.textSecondary),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.input_rounded, size: 20),
-                    onPressed: () => _showSummaryImportDialog(context, 'my_finance_summary.json'),
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.track_changes_rounded, color: p.primaryAccent),
-                  title: const Text('habits360_summary.json'),
-                  subtitle: Text(
-                    store.habits360Summary != null
-                        ? 'Hash: ${store.habits360Summary!.hash.substring(0, 8)} • ${store.habits360Summary!.completionPct}%'
-                        : store.tr('غير مرتبط بعد — اضغط للصق/استيراد', 'Not linked yet — tap to paste/import'),
-                    style: TextStyle(fontSize: 11, color: p.textSecondary),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.input_rounded, size: 20),
-                    onPressed: () => _showSummaryImportDialog(context, 'habits360_summary.json'),
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.style_rounded, color: p.warning),
-                  title: const Text('cardmemo_summary.json'),
-                  subtitle: Text(
-                    store.cardMemoSummary != null
-                        ? 'Hash: ${store.cardMemoSummary!.hash.substring(0, 8)} • ${store.cardMemoSummary!.wordsToday}w'
-                        : store.tr('غير مرتبط بعد — اضغط للصق/استيراد', 'Not linked yet — tap to paste/import'),
-                    style: TextStyle(fontSize: 11, color: p.textSecondary),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.input_rounded, size: 20),
-                    onPressed: () => _showSummaryImportDialog(context, 'cardmemo_summary.json'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionHeader(title: store.tr('ربط التطبيقات الأخرى (Bridge)', 'External App Bridge')),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(Icons.track_changes_rounded, color: p.tealAccent),
-                  title: Text(store.tr('استيراد العادات من Habit360-Personal', 'Import Habits from Habit360-Personal')),
-                  subtitle: Text(
-                    store.tr('يدعم العادات، سجل الأيام والتجميد (-2)، والمهام', 'Supports habits, logs, Freeze (-2), and to-dos'),
-                    style: TextStyle(fontSize: 11, color: p.textSecondary),
-                  ),
-                  onTap: () => _showPasteImportDialog(context, isHabit360: true),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.account_balance_wallet_rounded, color: p.primaryAccent),
-                  title: Text(store.tr('استيراد المالية من Do7a Finance', 'Import Finance from Do7a Finance')),
-                  subtitle: Text(
-                    store.tr('يدعم JSON أو CSV مع تحويل دقيق للقروش', 'Supports JSON or CSV with exact piastre conversion'),
-                    style: TextStyle(fontSize: 11, color: p.textSecondary),
-                  ),
-                  onTap: () => _showPasteImportDialog(context, isHabit360: false),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionHeader(title: store.tr('الأمان والتذكيرات', 'Security & Reminders')),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(store.hasPin ? Icons.lock_rounded : Icons.lock_open_rounded, color: p.tealAccent),
-                  title: Text(store.tr('قفل التطبيق برمز PIN', 'App PIN Lock')),
-                  subtitle: Text(store.hasPin ? store.tr('مفعّل (4 أرقام)', 'Enabled (4 digits)') : store.tr('غير مفعّل', 'Disabled'),
-                      style: TextStyle(fontSize: 11, color: p.textSecondary)),
-                  onTap: () => _showPinDialog(context),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  secondary: Icon(Icons.notifications_active_outlined, color: p.warning),
-                  title: Text(store.tr('تذكير يومي للمهام والعادات', 'Daily Reminder Schedule')),
-                  subtitle: Text('${store.reminderHour.toString().padLeft(2, '0')}:${store.reminderMinute.toString().padLeft(2, '0')}',
-                      style: TextStyle(fontSize: 11, color: p.textSecondary)),
-                  value: store.remindersEnabled,
-                  onChanged: (v) => store.setReminders(enabled: v),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionHeader(title: store.tr('التفضيلات العامة', 'Preferences')),
-          Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: Text(store.tr('اللغة العربية (RTL)', 'Arabic Language (RTL)')),
-                  value: store.isAr,
-                  onChanged: (_) => store.toggleLanguage(),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: Text(store.tr('وضع الخصوصية (إخفاء المبالغ)', 'Privacy Mode (Hide Amounts)')),
-                  value: store.privacyMode,
-                  onChanged: (_) => store.togglePrivacy(),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  title: Text(store.tr('العملة الافتراضية', 'Currency')),
-                  trailing: DropdownButton<String>(
-                    value: store.currency,
-                    underline: const SizedBox.shrink(),
-                    items: ['EGP', 'USD', 'EUR', 'SAR']
-                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) store.setCurrency(v);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionHeader(title: store.tr('Google Drive والنسخ الاحتياطي', 'Google Drive & Backup')),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(Icons.cloud_sync_outlined, color: p.tealAccent),
-                  title: Text(store.tr('سجل مزامنة appDataFolder', 'Drive appDataFolder Sync Log')),
-                  subtitle: Text(
-                    '${store.syncOps.length} ops • Device: ${store.deviceId}',
-                    style: TextStyle(fontSize: 11, color: p.textSecondary),
-                  ),
-                  trailing: TextButton(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: store.exportSyncOplogJson()));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(store.tr('تم نسخ do7a_hub_oplog_v1.json', 'Copied do7a_hub_oplog_v1.json'))),
-                        );
-                      }
-                    },
-                    child: Text(store.tr('نسخ Log', 'Copy Log')),
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.table_view_rounded),
-                  title: Text(store.tr('تصدير المالية CSV', 'Export Finance CSV')),
-                  onTap: () async {
-                    await Clipboard.setData(ClipboardData(text: store.exportFinanceCsv()));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(store.tr('تم نسخ CSV إلى الحافظة', 'CSV copied to clipboard'))),
-                      );
-                    }
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.copy_rounded),
-                  title: Text(store.tr('نسخ نسخة احتياطية JSON', 'Copy JSON Backup')),
-                  subtitle: Text(store.lastBackupAt ?? store.tr('لم يتم إنشاء نسخة بعد', 'No backup yet'),
-                      style: TextStyle(fontSize: 11, color: p.textSecondary)),
-                  onTap: () async {
-                    final jsonStr = await store.exportBackupString();
-                    await Clipboard.setData(ClipboardData(text: jsonStr));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(store.tr('تم نسخ النسخة الاحتياطية إلى الحافظة', 'Backup JSON copied to clipboard'))),
-                      );
-                    }
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.restore_rounded),
-                  title: Text(store.tr('استعادة من JSON بالحافظة', 'Restore JSON from Clipboard')),
-                  onTap: () async {
-                    final data = await Clipboard.getData(Clipboard.kTextPlain);
-                    final ok = data?.text != null && await store.importBackupString(data!.text!);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(ok
-                              ? store.tr('تمت الاستعادة بنجاح', 'Backup restored successfully')
-                              : store.tr('بيانات JSON غير صالحة', 'Invalid backup JSON')),
-                        ),
-                      );
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SectionHeader(title: store.tr('إدارة البيانات', 'Data Management')),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(Icons.auto_awesome_rounded, color: p.primaryAccent),
-                  title: Text(store.tr('تحميل بيانات تجريبية', 'Load Sample Data')),
-                  onTap: store.loadSampleData,
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(Icons.delete_forever_rounded, color: p.danger),
-                  title: Text(store.tr('مسح جميع البيانات', 'Clear All Data'), style: TextStyle(color: p.danger)),
-                  onTap: () async {
-                    final confirm = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: Text(store.tr('تأكيد المسح', 'Confirm Clear')),
-                        content: Text(store.tr('هل تريد مسح جميع البيانات المحلية؟', 'Delete all local data?')),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(store.tr('إلغاء', 'Cancel'))),
-                          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(store.tr('مسح', 'Clear'))),
-                        ],
+                const SizedBox(height: 12),
+
+                // 3. Collapsible Home Customization
+                Card(
+                  child: ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    leading: Icon(Icons.dashboard_customize_outlined, color: p.primaryAccent),
+                    title: Text(store.tr('تخصيص شاشة الهوم', 'Customize Home'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    children: [
+                      SwitchListTile(
+                        dense: true,
+                        title: Text(store.tr('المربعات السريعة (2x2)', 'Quick Metrics (2x2)')),
+                        value: store.showHomeMetrics,
+                        onChanged: (v) => store.setHomeWidgetVisibility(metrics: v),
                       ),
-                    );
-                    if (confirm == true) await store.clearAllData();
-                  },
+                      SwitchListTile(
+                        dense: true,
+                        title: Text(store.tr('رسم نشاط آخر 7 أيام', 'Last 7 Days Activity')),
+                        value: store.showHomeWeeklyChart,
+                        onChanged: (v) => store.setHomeWidgetVisibility(weeklyChart: v),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        title: Text(store.tr('مهام اليوم', "Today's Tasks")),
+                        value: store.showHomeTodayTasks,
+                        onChanged: (v) => store.setHomeWidgetVisibility(todayTasks: v),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        title: Text(store.tr('الملاحظات المثبتة', 'Pinned Notes')),
+                        value: store.showHomePinnedNotes,
+                        onChanged: (v) => store.setHomeWidgetVisibility(pinnedNotes: v),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        title: Text(store.tr('شريط التطبيقات المرتبطة', 'Connected Apps Strip')),
+                        value: store.showHomeConnectedApps,
+                        onChanged: (v) => store.setHomeWidgetVisibility(connectedApps: v),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // 4. Collapsible Security & Reminders
+                Card(
+                  child: ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    leading: Icon(store.hasPin ? Icons.lock_rounded : Icons.security_rounded, color: p.tealAccent),
+                    title: Text(store.tr('الأمان والتذكيرات', 'Security & Reminders'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    children: [
+                      ListTile(
+                        dense: true,
+                        leading: Icon(store.hasPin ? Icons.lock_rounded : Icons.lock_open_rounded, size: 19, color: p.tealAccent),
+                        title: Text(store.tr('قفل التطبيق برمز PIN', 'App PIN Lock')),
+                        subtitle: Text(store.hasPin ? store.tr('مفعّل', 'Enabled') : store.tr('غير مفعّل', 'Disabled'), style: const TextStyle(fontSize: 11)),
+                        onTap: () => _showPinDialog(context),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        secondary: Icon(Icons.notifications_active_outlined, size: 19, color: p.warning),
+                        title: Text(store.tr('تذكير يومي', 'Daily Reminder')),
+                        subtitle: Text('${store.reminderHour.toString().padLeft(2, '0')}:${store.reminderMinute.toString().padLeft(2, '0')}', style: const TextStyle(fontSize: 11)),
+                        value: store.remindersEnabled,
+                        onChanged: (v) => store.setReminders(enabled: v),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // 5. Collapsible Backup, Import & Data
+                Card(
+                  child: ExpansionTile(
+                    shape: const Border(),
+                    collapsedShape: const Border(),
+                    leading: Icon(Icons.backup_outlined, color: p.warning),
+                    title: Text(store.tr('النسخ الاحتياطي والبيانات', 'Backup & Data'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    children: [
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.copy_rounded, size: 19),
+                        title: Text(store.tr('نسخ نسخة احتياطية JSON', 'Copy JSON Backup')),
+                        onTap: () async {
+                          final jsonStr = await store.exportBackupString();
+                          await Clipboard.setData(ClipboardData(text: jsonStr));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(store.tr('تم نسخ النسخة الاحتياطية', 'Backup JSON copied'))),
+                            );
+                          }
+                        },
+                      ),
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.restore_rounded, size: 19),
+                        title: Text(store.tr('استعادة JSON من الحافظة', 'Restore JSON from Clipboard')),
+                        onTap: () async {
+                          final data = await Clipboard.getData(Clipboard.kTextPlain);
+                          final ok = data?.text != null && await store.importBackupString(data!.text!);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(ok ? store.tr('تمت الاستعادة بنجاح', 'Restored') : store.tr('بيانات غير صالحة', 'Invalid JSON'))),
+                            );
+                          }
+                        },
+                      ),
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.table_view_rounded, size: 19),
+                        title: Text(store.tr('تصدير المالية CSV', 'Export Finance CSV')),
+                        onTap: () async {
+                          await Clipboard.setData(ClipboardData(text: store.exportFinanceCsv()));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(store.tr('تم نسخ CSV للحافظة', 'CSV copied'))),
+                            );
+                          }
+                        },
+                      ),
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.import_export_rounded, size: 19),
+                        title: Text(store.tr('استيراد Habit360-Personal JSON', 'Import Habit360 JSON')),
+                        onTap: () => _showPasteImportDialog(context, isHabit360: true),
+                      ),
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.import_export_rounded, size: 19),
+                        title: Text(store.tr('استيراد Do7a Finance JSON/CSV', 'Import Finance JSON/CSV')),
+                        onTap: () => _showPasteImportDialog(context, isHabit360: false),
+                      ),
+                      ListTile(
+                        dense: true,
+                        leading: Icon(Icons.auto_awesome_rounded, size: 19, color: p.primaryAccent),
+                        title: Text(store.tr('تحميل بيانات تجريبية', 'Load Sample Data')),
+                        onTap: store.loadSampleData,
+                      ),
+                      ListTile(
+                        dense: true,
+                        leading: Icon(Icons.delete_forever_rounded, size: 19, color: p.danger),
+                        title: Text(store.tr('مسح جميع البيانات', 'Clear All Data'), style: TextStyle(color: p.danger)),
+                        onTap: () async {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(store.tr('تأكيد المسح', 'Confirm Clear')),
+                              content: Text(store.tr('هل تريد مسح جميع البيانات المحلية؟', 'Delete all local data?')),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(store.tr('إلغاء', 'Cancel'))),
+                                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(store.tr('مسح', 'Clear'))),
+                              ],
+                            ),
+                          );
+                          if (confirm == true) await store.clearAllData();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+                Center(
+                  child: Text(
+                    'Do7a Hub v1.7.0+8',
+                    style: TextStyle(fontSize: 12, color: p.textMuted),
+                  ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 18),
-          Center(
-            child: Text(
-              'Do7a Hub v1.6.0+7 • Android & Web Ready',
-              style: TextStyle(fontSize: 12, color: p.textMuted),
-            ),
-          ),
-        ],
-      ),
           ),
         ],
       ),

@@ -174,16 +174,34 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
             title: store.tr('المهام والأهداف', 'Tasks & Goals'),
             subtitle: store.tr('تنظيم يومك ومتابعة أهدافك', 'Organize your day & track goals'),
             onOpenMenu: widget.onOpenMenu,
-            bottom: TabBar(
-              controller: _tabs,
-              indicatorColor: Colors.white,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white70,
-              dividerColor: Colors.transparent,
-              tabs: [
-                Tab(text: store.tr('المهام', 'Tasks')),
-                Tab(text: store.tr('الأهداف', 'Goals')),
-              ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: p.cardBg,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: p.divider),
+              ),
+              child: TabBar(
+                controller: _tabs,
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerColor: Colors.transparent,
+                indicator: BoxDecoration(
+                  color: p.tealAccent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                labelColor: const Color(0xFF04261F),
+                unselectedLabelColor: p.textSecondary,
+                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                tabs: [
+                  Tab(text: store.tr('المهام', 'Tasks')),
+                  Tab(text: store.tr('الأهداف', 'Goals')),
+                ],
+              ),
             ),
           ),
           Expanded(
