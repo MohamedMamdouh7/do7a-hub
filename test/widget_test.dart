@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:do7a_hub/core/data/external_bridge.dart';
 import 'package:do7a_hub/core/data/hub_store.dart';
 import 'package:do7a_hub/core/models/hub_summaries.dart';
+import 'package:do7a_hub/core/utils/life_insights.dart';
 import 'package:do7a_hub/core/utils/money.dart';
 import 'package:do7a_hub/main.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -150,5 +151,45 @@ void main() {
     expect(find.text('Habits360'), findsOneWidget);
     expect(find.text('CardMemo'), findsOneWidget);
     expect(find.text('Do7a Knowledge'), findsOneWidget);
+  });
+
+  test('Subject supports custom targetHours, edit, and soft delete', () async {
+    final store = HubStore();
+    await store.init();
+    await store.addSubject(name: 'Dart', courseName: 'Core', targetHours: 35);
+    expect(store.subjects.length, 1);
+    final id = store.subjects.first.id;
+    expect(store.subjects.first.targetHours, 35);
+
+    await store.updateSubject(
+      id: id,
+      name: 'Flutter',
+      courseName: 'Advanced',
+      targetHours: 50,
+      completedHours: 12.5,
+    );
+    expect(store.subjects.first.name, 'Flutter');
+    expect(store.subjects.first.targetHours, 50);
+    expect(store.subjects.first.completedHours, 12.5);
+
+    await store.deleteSubject(id);
+    expect(store.subjects, isEmpty);
+  });
+
+  test('LifePulseEngine, SmartInsights, and DailyBrief compute safely', () async {
+    final store = HubStore();
+    await store.init();
+    final pulse = LifePulseEngine.compute(store);
+    expect(pulse.score, inInclusiveRange(0, 100));
+    expect(pulse.reason, isNotEmpty);
+
+    final insights = SmartInsightsEngine.generate(store);
+    expect(insights, isNotEmpty);
+
+    final morning = DailyBriefBuilder.build(store, now: DateTime(2026, 12, 26, 9, 0));
+    expect(morning.isMorning, isTrue);
+
+    final evening = DailyBriefBuilder.build(store, now: DateTime(2026, 12, 26, 20, 0));
+    expect(evening.isMorning, isFalse);
   });
 }

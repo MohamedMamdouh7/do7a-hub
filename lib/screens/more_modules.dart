@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
+import '../core/models/models.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/money.dart';
 import '../widgets/common.dart';
@@ -40,6 +41,7 @@ class _LearningScreenState extends State<LearningScreen> with SingleTickerProvid
   Future<void> _showAddSubject() async {
     final nameCtrl = TextEditingController();
     final courseCtrl = TextEditingController();
+    final hoursCtrl = TextEditingController(text: '20');
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -50,18 +52,173 @@ class _LearningScreenState extends State<LearningScreen> with SingleTickerProvid
             TextField(controller: nameCtrl, autofocus: true, decoration: InputDecoration(labelText: widget.store.tr('الاسم', 'Name'))),
             const SizedBox(height: 8),
             TextField(controller: courseCtrl, decoration: InputDecoration(labelText: widget.store.tr('الكورس (اختياري)', 'Course (optional)'))),
+            const SizedBox(height: 8),
+            TextField(
+              controller: hoursCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: widget.store.tr('الوقت المستهدف (ساعات)', 'Target Hours'),
+                suffixText: widget.store.tr('ساعة', 'h'),
+              ),
+            ),
           ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
           FilledButton(
             onPressed: () {
+              final target = double.tryParse(hoursCtrl.text.trim()) ?? 20;
               if (nameCtrl.text.trim().isNotEmpty) {
-                widget.store.addSubject(name: nameCtrl.text, courseName: courseCtrl.text);
+                widget.store.addSubject(
+                  name: nameCtrl.text,
+                  courseName: courseCtrl.text,
+                  targetHours: target > 0 ? target : 1,
+                );
               }
               Navigator.pop(ctx);
             },
             child: Text(widget.store.tr('إضافة', 'Add')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showEditSubject(SubjectRecord sub) async {
+    final nameCtrl = TextEditingController(text: widget.store.isAr ? sub.nameAr : sub.name);
+    final courseCtrl = TextEditingController(text: sub.courseName);
+    final targetCtrl = TextEditingController(text: sub.targetHours.toStringAsFixed(sub.targetHours % 1 == 0 ? 0 : 1));
+    final completedCtrl = TextEditingController(text: sub.completedHours.toStringAsFixed(sub.completedHours % 1 == 0 ? 0 : 1));
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.store.tr('تعديل المسار', 'Edit Track')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, autofocus: true, decoration: InputDecoration(labelText: widget.store.tr('الاسم', 'Name'))),
+              const SizedBox(height: 8),
+              TextField(controller: courseCtrl, decoration: InputDecoration(labelText: widget.store.tr('الكورس (اختياري)', 'Course (optional)'))),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: targetCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(labelText: widget.store.tr('المستهدف (س)', 'Target (h)')),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: completedCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(labelText: widget.store.tr('المنجز (س)', 'Done (h)')),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _confirmDeleteSubject(sub);
+            },
+            style: TextButton.styleFrom(foregroundColor: context.palette.danger),
+            child: Text(widget.store.tr('حذف', 'Delete')),
+          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            onPressed: () {
+              final target = double.tryParse(targetCtrl.text.trim()) ?? sub.targetHours;
+              final completed = double.tryParse(completedCtrl.text.trim()) ?? sub.completedHours;
+              widget.store.updateSubject(
+                id: sub.id,
+                name: nameCtrl.text,
+                courseName: courseCtrl.text,
+                targetHours: target > 0 ? target : 1,
+                completedHours: completed >= 0 ? completed : 0,
+              );
+              Navigator.pop(ctx);
+            },
+            child: Text(widget.store.tr('حفظ', 'Save')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteSubject(SubjectRecord sub) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.store.tr('حذف المسار؟', 'Delete Track?')),
+        content: Text(
+          widget.store.tr(
+            'هل تريد حذف "${widget.store.isAr ? sub.nameAr : sub.name}" من المسارات؟',
+            'Remove "${sub.name}" from your learning tracks?',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.palette.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(widget.store.tr('حذف', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await widget.store.deleteSubject(sub.id);
+    }
+  }
+
+  Future<void> _showCustomSessionDialog(SubjectRecord sub) async {
+    final minCtrl = TextEditingController(text: '45');
+    final topicCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.store.tr('تسجيل جلسة مذاكرة', 'Log Study Session')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: minCtrl,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: widget.store.tr('المدة بالدقائق', 'Duration (minutes)')),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: topicCtrl,
+              decoration: InputDecoration(labelText: widget.store.tr('الموضوع (اختياري)', 'Topic (optional)')),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            onPressed: () {
+              final mins = int.tryParse(minCtrl.text.trim()) ?? 0;
+              if (mins > 0) {
+                widget.store.addStudySession(
+                  subjectId: sub.id,
+                  topic: topicCtrl.text.trim().isEmpty
+                      ? widget.store.tr('جلسة دراسة', 'Study session')
+                      : topicCtrl.text.trim(),
+                  minutes: mins,
+                );
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(widget.store.tr('تسجيل', 'Log')),
           ),
         ],
       ),
@@ -484,8 +641,22 @@ class _LearningScreenState extends State<LearningScreen> with SingleTickerProvid
                                         ),
                                       ),
                                       Text(
-                                        '${sub.completedHours.toStringAsFixed(1)} / ${sub.targetHours.toStringAsFixed(0)}h',
+                                        '${sub.completedHours.toStringAsFixed(1)} / ${sub.targetHours.toStringAsFixed(sub.targetHours % 1 == 0 ? 0 : 1)}h',
                                         style: TextStyle(fontWeight: FontWeight.w700, color: p.tealAccent, fontSize: 12),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        iconSize: 18,
+                                        tooltip: store.tr('تعديل', 'Edit'),
+                                        icon: Icon(Icons.edit_outlined, color: p.textSecondary),
+                                        onPressed: () => _showEditSubject(sub),
+                                      ),
+                                      IconButton(
+                                        visualDensity: VisualDensity.compact,
+                                        iconSize: 18,
+                                        tooltip: store.tr('حذف', 'Delete'),
+                                        icon: Icon(Icons.delete_outline_rounded, color: p.textMuted),
+                                        onPressed: () => _confirmDeleteSubject(sub),
                                       ),
                                     ],
                                   ),
@@ -503,18 +674,29 @@ class _LearningScreenState extends State<LearningScreen> with SingleTickerProvid
                                       valueColor: AlwaysStoppedAnimation(p.primaryAccent),
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: TextButton.icon(
-                                      onPressed: () => store.addStudySession(
-                                        subjectId: sub.id,
-                                        topic: store.tr('جلسة دراسة سريعة', 'Quick study session'),
-                                        minutes: 30,
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    alignment: WrapAlignment.end,
+                                    children: [
+                                      for (final m in const [15, 30, 60])
+                                        ActionChip(
+                                          visualDensity: VisualDensity.compact,
+                                          label: Text('+${m}m', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                          onPressed: () => store.addStudySession(
+                                            subjectId: sub.id,
+                                            topic: store.tr('جلسة دراسة سريعة', 'Quick study session'),
+                                            minutes: m,
+                                          ),
+                                        ),
+                                      ActionChip(
+                                        visualDensity: VisualDensity.compact,
+                                        avatar: const Icon(Icons.tune_rounded, size: 14),
+                                        label: Text(store.tr('مخصص', 'Custom'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                        onPressed: () => _showCustomSessionDialog(sub),
                                       ),
-                                      icon: const Icon(Icons.add_rounded, size: 16),
-                                      label: Text(store.tr('+30 دقيقة', '+30 min')),
-                                    ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -1495,7 +1677,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
-                    'Do7a Hub v1.9.0+10',
+                    'Do7a Hub v1.10.0+11',
                     style: TextStyle(fontSize: 12, color: p.textMuted),
                   ),
                 ),

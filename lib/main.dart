@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'core/data/hub_store.dart';
+import 'core/data/saf_sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/finance_screen.dart';
 import 'screens/habits_screen.dart';
@@ -8,6 +9,7 @@ import 'screens/more_modules.dart';
 import 'screens/tasks_screen.dart';
 import 'widgets/common.dart';
 import 'widgets/pin_lock.dart';
+import 'widgets/search_and_review.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -82,9 +84,61 @@ class HubShell extends StatefulWidget {
   State<HubShell> createState() => _HubShellState();
 }
 
-class _HubShellState extends State<HubShell> {
+class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      widget.store.syncHomeWidget();
+      _handleShortcutAction();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _handleShortcutAction();
+    }
+  }
+
+  Future<void> _handleShortcutAction() async {
+    final action = await SafSyncService.consumeInitialShortcut();
+    if (!mounted || action == null || action.isEmpty) return;
+    switch (action) {
+      case 'search':
+        showGlobalSearchSheet(
+          context,
+          widget.store,
+          onNavigate: (i) => setState(() => _selectedIndex = i),
+        );
+      case 'tasks':
+        setState(() => _selectedIndex = 1);
+      case 'learning':
+        setState(() => _selectedIndex = 4);
+      case 'sync':
+        final res = await widget.store.syncFromSafFolder();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(widget.store.tr(
+                'محدث: ${res.updated} • بدون تغيير: ${res.unchanged}',
+                'Updated: ${res.updated} • unchanged: ${res.unchanged}',
+              )),
+            ),
+          );
+        }
+    }
+  }
 
   void _openTimer() {
     showModalBottomSheet<void>(

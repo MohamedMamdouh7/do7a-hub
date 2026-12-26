@@ -455,18 +455,29 @@ class SubjectRecord {
   final int version;
   final String deviceId;
 
-  SubjectRecord copyWith({double? completedHours, String? updatedAt, int? version}) => SubjectRecord(
+  SubjectRecord copyWith({
+    String? name,
+    String? nameAr,
+    String? courseName,
+    double? targetHours,
+    double? completedHours,
+    String? notes,
+    String? deletedAt,
+    String? updatedAt,
+    int? version,
+  }) =>
+      SubjectRecord(
         id: id,
-        name: name,
-        nameAr: nameAr,
+        name: name ?? this.name,
+        nameAr: nameAr ?? this.nameAr,
         category: category,
-        courseName: courseName,
-        targetHours: targetHours,
+        courseName: courseName ?? this.courseName,
+        targetHours: targetHours ?? this.targetHours,
         completedHours: completedHours ?? this.completedHours,
-        notes: notes,
+        notes: notes ?? this.notes,
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
-        deletedAt: deletedAt,
+        deletedAt: deletedAt ?? this.deletedAt,
         version: version ?? this.version,
         deviceId: deviceId,
       );

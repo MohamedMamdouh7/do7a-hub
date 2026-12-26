@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_search_short">Command</string>
+    <string name="shortcut_search_long">Search &amp; Commands</string>
+    <string name="shortcut_tasks_short">Tasks</string>
+    <string name="shortcut_tasks_long">Open Tasks &amp; Goals</string>
+    <string name="shortcut_learning_short">Learning</string>
+    <string name="shortcut_learning_long">Open Learning Hub</string>
+    <string name="shortcut_sync_short">Sync</string>
+    <string name="shortcut_sync_long">Sync Do7aHubSync Now</string>
+</resources>

@@ -74,4 +74,32 @@ class SafSyncService {
       return false;
     }
   }
+
+  static Future<void> updateHomeWidget({
+    required String title,
+    required int streakDays,
+    required int todayPct,
+    required String netBalance,
+    required String updatedLabel,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<bool>('updateWidget', {
+        'title': title,
+        'streakDays': streakDays,
+        'todayPct': todayPct,
+        'netBalance': netBalance,
+        'updatedLabel': updatedLabel,
+      });
+    } catch (_) {}
+  }
+
+  static Future<String?> consumeInitialShortcut() async {
+    if (!isSupported) return null;
+    try {
+      return await _channel.invokeMethod<String>('consumeShortcutAction');
+    } catch (_) {
+      return null;
+    }
+  }
 }

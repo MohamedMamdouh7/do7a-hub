@@ -6,7 +6,9 @@ import 'package:uuid/uuid.dart';
 import '../models/hub_summaries.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
+import '../utils/finance_engine.dart';
 import '../utils/money.dart';
+import '../utils/progress_stats.dart';
 import 'external_bridge.dart';
 import 'saf_sync_service.dart';
 
@@ -138,6 +140,43 @@ class HubStore extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_storageKey, jsonEncode(toBackupJson()));
+    syncHomeWidget();
+  }
+
+  /// Pushes live summary numbers to the Android Home Screen Widget (no-op on web/unsupported).
+  void syncHomeWidget() {
+    if (!SafSyncService.isSupported) return;
+    try {
+      final stats = ProgressStats.compute(
+        tasks: tasks,
+        habitLogs: habitLogs,
+        sessions: studySessions,
+        workouts: workouts,
+        totalHabits: habits.length,
+        isAr: isAr,
+      );
+      final localFin = FinanceEngine.computeMonthSummary(
+        DateUtil.currentMonthISO(),
+        transactions,
+        recurringRules,
+        recurringOverrides,
+      );
+      final extFin = myFinanceSummary;
+      final extHab = habits360Summary;
+      final netMinor = extFin?.netBalanceMinor ?? localFin.netBalanceMinor;
+      final netCurrency = extFin?.currency ?? currency;
+      final now = DateTime.now();
+      final hh = now.hour.toString().padLeft(2, '0');
+      final mm = now.minute.toString().padLeft(2, '0');
+
+      SafSyncService.updateHomeWidget(
+        title: 'Do7a Hub',
+        streakDays: extHab?.bestStreak ?? stats.streakDays,
+        todayPct: extHab?.completionPct ?? stats.todayScorePct,
+        netBalance: Money.formatMinor(netMinor, currency: netCurrency, privacyHidden: privacyMode),
+        updatedLabel: '$hh:$mm',
+      );
+    } catch (_) {}
   }
 
   Map<String, dynamic> toBackupJson() => {
@@ -1469,18 +1508,61 @@ class HubStore extends ChangeNotifier {
     double targetHours = 20,
   }) async {
     final now = _now();
+    final safeTarget = targetHours > 0 ? targetHours : 1.0;
     final s = SubjectRecord(
       id: _uuid.v4(),
       name: name.trim(),
       nameAr: name.trim(),
       courseName: courseName.trim(),
-      targetHours: targetHours,
+      targetHours: safeTarget,
       createdAt: now,
       updatedAt: now,
       deviceId: deviceId,
     );
     _subjects.add(s);
     _logOp('subjects', s.id, 'upsert', s.version);
+    await _persist();
+  }
+
+  Future<void> updateSubject({
+    required String id,
+    String? name,
+    String? courseName,
+    double? targetHours,
+    double? completedHours,
+  }) async {
+    final idx = _subjects.indexWhere((s) => s.id == id);
+    if (idx == -1) return;
+    final prev = _subjects[idx];
+    final nextName = name?.trim().isNotEmpty == true ? name!.trim() : prev.name;
+    final nextTarget = targetHours != null ? (targetHours > 0 ? targetHours : 1.0) : prev.targetHours;
+    final nextCompleted = completedHours != null ? (completedHours >= 0 ? completedHours : 0.0) : prev.completedHours;
+    final updated = prev.copyWith(
+      name: nextName,
+      nameAr: nextName,
+      courseName: courseName?.trim() ?? prev.courseName,
+      targetHours: nextTarget,
+      completedHours: nextCompleted,
+      updatedAt: _now(),
+      version: prev.version + 1,
+    );
+    _subjects[idx] = updated;
+    _logOp('subjects', updated.id, 'upsert', updated.version);
+    await _persist();
+  }
+
+  Future<void> deleteSubject(String id) async {
+    final idx = _subjects.indexWhere((s) => s.id == id);
+    if (idx == -1) return;
+    final prev = _subjects[idx];
+    final now = _now();
+    final deleted = prev.copyWith(
+      deletedAt: now,
+      updatedAt: now,
+      version: prev.version + 1,
+    );
+    _subjects[idx] = deleted;
+    _logOp('subjects', deleted.id, 'delete', deleted.version);
     await _persist();
   }
 

@@ -111,9 +111,39 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "updateWidget" -> {
+                        val title = call.argument<String>("title") ?: "Do7a Hub"
+                        val streakDays = call.argument<Int>("streakDays") ?: 0
+                        val todayPct = call.argument<Int>("todayPct") ?: 0
+                        val netBalance = call.argument<String>("netBalance") ?: "••••"
+                        val updatedLabel = call.argument<String>("updatedLabel") ?: "--:--"
+                        getPrefs().edit()
+                            .putString(Do7aHubWidgetProvider.KEY_TITLE, title)
+                            .putInt(Do7aHubWidgetProvider.KEY_STREAK, streakDays)
+                            .putInt(Do7aHubWidgetProvider.KEY_TODAY_PCT, todayPct)
+                            .putString(Do7aHubWidgetProvider.KEY_NET, netBalance)
+                            .putString(Do7aHubWidgetProvider.KEY_UPDATED, updatedLabel)
+                            .apply()
+                        Do7aHubWidgetProvider.updateAllWidgets(this)
+                        result.success(true)
+                    }
+
+                    "consumeShortcutAction" -> {
+                        val action = intent?.getStringExtra("shortcut_action")
+                        if (!action.isNullOrEmpty()) {
+                            intent?.removeExtra("shortcut_action")
+                        }
+                        result.success(action)
+                    }
+
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     @Deprecated("Deprecated in Java")

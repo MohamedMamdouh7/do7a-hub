@@ -7,6 +7,7 @@ import '../core/utils/money.dart';
 import '../core/utils/progress_stats.dart';
 import '../widgets/common.dart';
 import '../widgets/connected_apps_card.dart';
+import '../widgets/life_pulse_cards.dart';
 import '../widgets/search_and_review.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -270,8 +271,27 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               ],
+
+              // Life Pulse Score (0-100 across all 4 pillars)
+              LifePulseCard(
+                store: store,
+                onTapPillar: onNavigateIndex,
+              ),
+              const SizedBox(height: 12),
+
+              // Time-aware Morning Brief / Evening Wind-down
+              DailyBriefCard(
+                store: store,
+                onOpenTasks: () => onNavigateIndex(1),
+                onOpenLearning: () => onNavigateIndex(4),
+              ),
+              const SizedBox(height: 12),
+
+              // Local-only Smart Insights Engine
+              SmartInsightsCard(store: store),
+              const SizedBox(height: 16),
 
               if (store.showHomeWeeklyChart) ...[
               SectionHeader(title: store.tr('نشاط آخر 7 أيام', 'Last 7 Days Activity')),

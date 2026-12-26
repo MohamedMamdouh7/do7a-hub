@@ -118,11 +118,105 @@ class _GlobalSearchBody extends StatefulWidget {
 class _GlobalSearchBodyState extends State<_GlobalSearchBody> {
   String _query = '';
 
+  List<({String title, String sub, IconData icon, VoidCallback action, Color? tint})> _buildCommands(
+    BuildContext context,
+    HubStore store,
+  ) {
+    final p = context.palette;
+    return [
+      (
+        title: store.tr('مزامنة مجلد Do7aHubSync الآن', 'Sync Do7aHubSync now'),
+        sub: store.tr('تحديث ملخصات الـ 4 تطبيقات', 'Refresh all 4 app summaries'),
+        icon: Icons.sync_rounded,
+        tint: p.tealAccent,
+        action: () async {
+          final res = await store.syncFromSafFolder();
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(store.tr(
+                  'محدث: ${res.updated} • بدون تغيير: ${res.unchanged}',
+                  'Updated: ${res.updated} • unchanged: ${res.unchanged}',
+                )),
+              ),
+            );
+          }
+        },
+      ),
+      (
+        title: store.tr('المراجعة الأسبوعية', 'Open Weekly Review'),
+        sub: store.tr('ملخص الإنجاز عبر الـ 4 تطبيقات', 'Digest across all 4 apps'),
+        icon: Icons.bar_chart_rounded,
+        tint: p.primaryAccent,
+        action: () => showWeeklyReviewSheet(context, store),
+      ),
+      (
+        title: store.tr(
+          store.privacyMode ? 'إظهار المبالغ المالية' : 'إخفاء المبالغ المالية',
+          store.privacyMode ? 'Show financial amounts' : 'Hide financial amounts',
+        ),
+        sub: store.tr('وضع الخصوصية', 'Privacy Mode'),
+        icon: store.privacyMode ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        tint: p.warning,
+        action: () => store.togglePrivacy(),
+      ),
+      (
+        title: store.tr('فتح CardMemo', 'Launch CardMemo'),
+        sub: store.tr('تطبيق الإنجليزي والبطاقات', 'English & flashcards app'),
+        icon: Icons.style_rounded,
+        tint: p.warning,
+        action: () => store.launchSiblingApp('cardmemo'),
+      ),
+      (
+        title: store.tr('فتح Do7a Knowledge', 'Launch Do7a Knowledge'),
+        sub: store.tr('قاعدة المعرفة والملاحظات', 'Knowledge vault app'),
+        icon: Icons.auto_stories_rounded,
+        tint: p.tealAccent,
+        action: () => store.launchSiblingApp('knowledge'),
+      ),
+      (
+        title: store.tr('فتح Habits360', 'Launch Habits360'),
+        sub: store.tr('العادات اليومية', 'Daily habits app'),
+        icon: Icons.track_changes_rounded,
+        tint: p.primaryAccent,
+        action: () => store.launchSiblingApp('habits'),
+      ),
+      (
+        title: store.tr('فتح My Finance', 'Launch My Finance'),
+        sub: store.tr('الإدارة المالية', 'Finance app'),
+        icon: Icons.account_balance_wallet_rounded,
+        tint: p.tealAccent,
+        action: () => store.launchSiblingApp('finance'),
+      ),
+      (
+        title: store.tr('الانتقال إلى المهام والأهداف', 'Go to Tasks & Goals'),
+        sub: store.tr('إضافة أو متابعة مهامك', 'Manage tasks & goals'),
+        icon: Icons.check_circle_outline_rounded,
+        tint: p.tealAccent,
+        action: () => widget.onNavigate(1),
+      ),
+      (
+        title: store.tr('الانتقال إلى التعلم', 'Go to Learning'),
+        sub: store.tr('الإنجليزي، المعرفة والمسارات', 'English, Knowledge & Tracks'),
+        icon: Icons.school_rounded,
+        tint: p.warning,
+        action: () => widget.onNavigate(4),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final store = widget.store;
     final q = _query.trim().toLowerCase();
+
+    final allCommands = _buildCommands(context, store);
+    final matchedCommands = q.isEmpty
+        ? allCommands
+        : allCommands
+            .where((c) => c.title.toLowerCase().contains(q) || c.sub.toLowerCase().contains(q))
+            .toList();
 
     final hits = <({String title, String sub, IconData icon, int tab})>[];
     if (q.isNotEmpty) {
@@ -166,13 +260,16 @@ class _GlobalSearchBodyState extends State<_GlobalSearchBody> {
     return Padding(
       padding: EdgeInsets.fromLTRB(18, 16, 18, MediaQuery.of(context).viewInsets.bottom + 24),
       child: SizedBox(
-        height: 420,
+        height: 460,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(color: p.divider, borderRadius: BorderRadius.circular(2)),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: p.divider, borderRadius: BorderRadius.circular(2)),
+              ),
             ),
             const SizedBox(height: 14),
             TextField(
@@ -180,40 +277,61 @@ class _GlobalSearchBodyState extends State<_GlobalSearchBody> {
               onChanged: (v) => setState(() => _query = v),
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search_rounded),
-                hintText: store.tr('ابحث في المهام، الملاحظات، المواد...', 'Search tasks, notes, subjects...'),
+                hintText: store.tr('ابحث أو نفّذ أمراً سريعاً...', 'Search or run a quick command...'),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Expanded(
-              child: q.isEmpty
+              child: (hits.isEmpty && matchedCommands.isEmpty)
                   ? Center(
                       child: Text(
-                        store.tr('اكتب كلمة للبحث الشامل داخل Do7a Hub', 'Type to search across Do7a Hub'),
+                        store.tr('لا توجد نتائج مطابقة', 'No matching results'),
                         style: TextStyle(color: p.textSecondary, fontSize: 13),
                       ),
                     )
-                  : hits.isEmpty
-                      ? Center(
-                          child: Text(
-                            store.tr('لا توجد نتائج مطابقة', 'No matching results'),
-                            style: TextStyle(color: p.textSecondary, fontSize: 13),
+                  : ListView(
+                      children: [
+                        if (hits.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                            child: Text(
+                              store.tr('النتائج', 'Results'),
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.textMuted),
+                            ),
                           ),
-                        )
-                      : ListView.builder(
-                          itemCount: hits.length,
-                          itemBuilder: (ctx, i) {
-                            final h = hits[i];
-                            return ListTile(
-                              leading: Icon(h.icon, color: p.tealAccent),
-                              title: Text(h.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(h.sub, style: TextStyle(fontSize: 11, color: p.textMuted)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                widget.onNavigate(h.tab);
-                              },
-                            );
-                          },
-                        ),
+                          ...hits.map((h) => ListTile(
+                                dense: true,
+                                leading: Icon(h.icon, color: p.tealAccent),
+                                title: Text(h.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                subtitle: Text(h.sub, style: TextStyle(fontSize: 11, color: p.textMuted)),
+                                onTap: () {
+                                  Navigator.pop(context);
+                                  widget.onNavigate(h.tab);
+                                },
+                              )),
+                        ],
+                        if (matchedCommands.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                            child: Text(
+                              store.tr('أوامر سريعة', 'Quick Commands'),
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.textMuted),
+                            ),
+                          ),
+                          ...matchedCommands.map((cmd) => ListTile(
+                                dense: true,
+                                leading: Icon(cmd.icon, color: cmd.tint ?? p.tealAccent),
+                                title: Text(cmd.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                subtitle: Text(cmd.sub, style: TextStyle(fontSize: 11, color: p.textMuted)),
+                                trailing: Icon(Icons.chevron_right_rounded, size: 18, color: p.textMuted),
+                                onTap: () {
+                                  Navigator.pop(context);
+                                  cmd.action();
+                                },
+                              )),
+                        ],
+                      ],
+                    ),
             ),
           ],
         ),
