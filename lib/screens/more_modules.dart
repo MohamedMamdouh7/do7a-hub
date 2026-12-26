@@ -19,8 +19,23 @@ class LearningScreen extends StatefulWidget {
   State<LearningScreen> createState() => _LearningScreenState();
 }
 
-class _LearningScreenState extends State<LearningScreen> {
+class _LearningScreenState extends State<LearningScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 3, vsync: this);
   String? _revealedCardId;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
 
   Future<void> _showAddSubject() async {
     final nameCtrl = TextEditingController();
@@ -85,42 +100,47 @@ class _LearningScreenState extends State<LearningScreen> {
     );
   }
 
+  Future<void> _openSibling(String appKey, String displayName) async {
+    final ok = await widget.store.launchSiblingApp(appKey);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.store.tr(
+            'اضبط اسم حزمة $displayName من الإعدادات',
+            'Configure $displayName package in Settings',
+          )),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final store = widget.store;
     final today = DateUtil.todayISO();
     final dueCards = store.flashcards.where((c) => c.nextReviewDate.compareTo(today) <= 0).toList();
+    final cm = store.cardMemoSummary;
+    final kn = store.do7aKnowledgeSummary;
 
     return Scaffold(
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
-        child: FloatingActionButton.extended(
-          onPressed: _showAddSubject,
-          icon: const Icon(Icons.add_rounded),
-          label: Text(store.tr('مادة', 'Subject')),
-        ),
-      ),
+      floatingActionButton: _tabs.index == 2
+          ? Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
+              child: FloatingActionButton.extended(
+                onPressed: _showAddSubject,
+                icon: const Icon(Icons.add_rounded),
+                label: Text(store.tr('مادة', 'Subject')),
+              ),
+            )
+          : null,
       body: Column(
         children: [
           CurvedTabHeader(
             title: store.tr('التعلم', 'Learning'),
-            subtitle: store.tr('المسارات، البطاقات وقراءات الإنجليزي', 'Tracks, SM-2 cards & English readings'),
+            subtitle: store.tr('الإنجليزي، المعرفة والمسارات', 'English, Knowledge & Tracks'),
             onOpenMenu: widget.onOpenMenu,
             actions: [
-              IconButton(
-                tooltip: store.tr('فتح CardMemo', 'Open CardMemo'),
-                onPressed: () async {
-                  final ok = await store.launchSiblingApp('cardmemo');
-                  if (!ok && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(store.tr('اضبط اسم حزمة CardMemo من الإعدادات', 'Configure CardMemo package in Settings'))),
-                    );
-                  }
-                },
-                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
-                icon: const Icon(Icons.open_in_new_rounded),
-              ),
               IconButton(
                 tooltip: store.tr('بطاقة جديدة', 'New Flashcard'),
                 onPressed: _showAddCard,
@@ -129,241 +149,383 @@ class _LearningScreenState extends State<LearningScreen> {
               ),
             ],
           ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
-              children: [
-          // English Readings from CardMemo (`cardmemo_summary.json`)
-          () {
-            final cm = store.cardMemoSummary;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 18),
-              padding: const EdgeInsets.all(18),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    p.warning.withValues(alpha: 0.20),
-                    p.cardBg,
-                    p.primaryAccent.withValues(alpha: 0.12),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: p.warning.withValues(alpha: 0.35)),
+                color: p.cardBg,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: p.divider),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.menu_book_rounded, color: p.warning, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          store.tr('قراءات الإنجليزي (CardMemo)', 'English Readings (CardMemo)'),
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary),
-                        ),
-                      ),
-                      if (cm != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: p.warning.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Text(
-                            cm.date,
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: p.warning),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (cm == null)
-                    Text(
-                      store.tr(
-                        'بانتظار cardmemo_summary.json من مجلد Do7aHubSync لعرض إحصائيات الكلمات والفيديوهات والقواعد.',
-                        'Waiting for cardmemo_summary.json from Do7aHubSync for daily words, videos, and grammar stats.',
-                      ),
-                      style: TextStyle(fontSize: 12, color: p.textSecondary),
-                    )
-                  else ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _MiniStat(label: store.tr('كلمات', 'Words'), value: '${cm.wordsToday}', color: p.tealAccent),
-                        _MiniStat(label: store.tr('فيديو', 'Videos'), value: '${cm.videosToday}', color: p.primaryAccent),
-                        _MiniStat(label: store.tr('قواعد', 'Grammar'), value: '${cm.grammarToday}', color: p.warning),
-                        _MiniStat(label: store.tr('وقت', 'Time'), value: '${cm.reviewMinutesToday}m', color: p.textPrimary),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      store.tr('إجمالي الأسبوع: ${cm.weeklyTotalItems} عنصر', 'Weekly total: ${cm.weeklyTotalItems} items'),
-                      style: TextStyle(fontSize: 11, color: p.textSecondary, fontWeight: FontWeight.w600),
-                    ),
-                  ],
+              child: TabBar(
+                controller: _tabs,
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerColor: Colors.transparent,
+                indicator: BoxDecoration(
+                  color: p.tealAccent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                labelColor: const Color(0xFF04261F),
+                unselectedLabelColor: p.textSecondary,
+                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                tabs: [
+                  Tab(text: store.tr('إنجليزي', 'English')),
+                  Tab(text: store.tr('المعرفة', 'Knowledge')),
+                  Tab(text: store.tr('المسارات', 'Tracks')),
                 ],
               ),
-            );
-          }(),
-          if (store.snapshots.any((s) => s.cardMemoWords != null)) ...[
-            SnapshotTrendCard(
-              title: store.tr('تطور كلمات الإنجليزي', 'English Words Trend'),
-              snapshots: store.snapshots,
-              valueSelector: (s) => s.cardMemoWords,
-              color: p.warning,
-              unit: store.tr(' كلمة', 'w'),
             ),
-            const SizedBox(height: 12),
-          ],
-          SectionHeader(
-            title: '${store.tr('مراجعة البطاقات (SM-2)', 'Flashcards Review (SM-2)')} (${dueCards.length})',
-            trailing: IconButton(icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _showAddCard),
           ),
-          if (dueCards.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(store.tr('أحسنت! لا توجد بطاقات مستحقة اليوم.', 'All caught up! No cards due today.'),
-                    style: TextStyle(color: p.textSecondary)),
-              ),
-            )
-          else ...[
-            () {
-              final card = dueCards.first;
-              final revealed = _revealedCardId == card.id;
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(card.front, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: p.textPrimary)),
-                      const SizedBox(height: 12),
-                      if (revealed) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: p.cardElevated,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(card.back, style: TextStyle(color: p.tealAccent, fontSize: 14)),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () {
-                                  store.reviewFlashcard(card.id, 1);
-                                  setState(() => _revealedCardId = null);
-                                },
-                                child: Text(store.tr('أعد', 'Again')),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: FilledButton(
-                                onPressed: () {
-                                  store.reviewFlashcard(card.id, 4);
-                                  setState(() => _revealedCardId = null);
-                                },
-                                child: Text(store.tr('جيد', 'Good')),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: FilledButton.tonal(
-                                onPressed: () {
-                                  store.reviewFlashcard(card.id, 5);
-                                  setState(() => _revealedCardId = null);
-                                },
-                                child: Text(store.tr('سهل', 'Easy')),
-                              ),
-                            ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabs,
+              children: [
+                // Tab 0: English (CardMemo)
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            p.warning.withValues(alpha: 0.20),
+                            p.cardBg,
+                            p.primaryAccent.withValues(alpha: 0.12),
                           ],
                         ),
-                      ] else
-                        FilledButton.tonal(
-                          onPressed: () => setState(() => _revealedCardId = card.id),
-                          child: Text(store.tr('إظهار الإجابة', 'Show Answer')),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            }(),
-          ],
-          const SizedBox(height: 18),
-          SectionHeader(title: store.tr('المسارات والمواد', 'Subjects')),
-          if (store.subjects.isEmpty)
-            EmptyStateCard(
-              icon: Icons.menu_book_rounded,
-              title: store.tr('لا توجد مواد بعد', 'No subjects yet'),
-              subtitle: store.tr('أضف مادة جديدة من الزر بالأسفل.', 'Tap Subject below to add a study track.'),
-            )
-          else
-            ...store.subjects.map((sub) {
-              final ratio = sub.targetHours > 0 ? (sub.completedHours / sub.targetHours).clamp(0.0, 1.0) : 0.0;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                store.isAr ? sub.nameAr : sub.name,
-                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: p.textPrimary),
+                        borderRadius: BorderRadius.circular(26),
+                        border: Border.all(color: p.warning.withValues(alpha: 0.35)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.menu_book_rounded, color: p.warning, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  store.tr('قراءات الإنجليزي', 'English Readings'),
+                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary),
+                                ),
                               ),
-                            ),
+                              if (cm != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: p.warning.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(
+                                    cm.date,
+                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: p.warning),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (cm == null)
                             Text(
-                              '${sub.completedHours.toStringAsFixed(1)} / ${sub.targetHours.toStringAsFixed(0)}h',
-                              style: TextStyle(fontWeight: FontWeight.w700, color: p.tealAccent, fontSize: 12),
+                              store.tr(
+                                'بانتظار cardmemo_summary.json من مجلد Do7aHubSync لعرض إحصائيات الكلمات والفيديوهات والقواعد.',
+                                'Waiting for cardmemo_summary.json from Do7aHubSync for daily words, videos, and grammar stats.',
+                              ),
+                              style: TextStyle(fontSize: 12, color: p.textSecondary),
+                            )
+                          else ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                _MiniStat(label: store.tr('كلمات', 'Words'), value: '${cm.wordsToday}', color: p.tealAccent),
+                                _MiniStat(label: store.tr('فيديو', 'Videos'), value: '${cm.videosToday}', color: p.primaryAccent),
+                                _MiniStat(label: store.tr('قواعد', 'Grammar'), value: '${cm.grammarToday}', color: p.warning),
+                                _MiniStat(label: store.tr('وقت', 'Time'), value: '${cm.reviewMinutesToday}m', color: p.textPrimary),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              store.tr('إجمالي الأسبوع: ${cm.weeklyTotalItems} عنصر', 'Weekly total: ${cm.weeklyTotalItems} items'),
+                              style: TextStyle(fontSize: 11, color: p.textSecondary, fontWeight: FontWeight.w600),
                             ),
                           ],
-                        ),
-                        if (sub.courseName.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(sub.courseName, style: TextStyle(fontSize: 12, color: p.textSecondary)),
-                        ],
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: ratio,
-                            minHeight: 6,
-                            backgroundColor: p.divider,
-                            valueColor: AlwaysStoppedAnimation(p.primaryAccent),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton.icon(
-                            onPressed: () => store.addStudySession(
-                              subjectId: sub.id,
-                              topic: store.tr('جلسة دراسة سريعة', 'Quick study session'),
-                              minutes: 30,
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: FilledButton.tonalIcon(
+                              onPressed: () => _openSibling('cardmemo', 'CardMemo'),
+                              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                              label: Text(store.tr('فتح CardMemo', 'Open CardMemo')),
                             ),
-                            icon: const Icon(Icons.add_rounded, size: 16),
-                            label: Text(store.tr('+30 دقيقة', '+30 min')),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (store.snapshots.any((s) => s.cardMemoWords != null))
+                      SnapshotTrendCard(
+                        title: store.tr('تطور كلمات الإنجليزي', 'English Words Trend'),
+                        snapshots: store.snapshots,
+                        valueSelector: (s) => s.cardMemoWords,
+                        color: p.warning,
+                        unit: store.tr(' كلمة', 'w'),
+                      ),
+                  ],
+                ),
+
+                // Tab 1: Knowledge (Do7a Knowledge)
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            p.tealAccent.withValues(alpha: 0.18),
+                            p.cardBg,
+                            p.primaryAccent.withValues(alpha: 0.14),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(26),
+                        border: Border.all(color: p.tealAccent.withValues(alpha: 0.35)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.auto_stories_rounded, color: p.tealAccent, size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Do7a Knowledge',
+                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary),
+                                ),
+                              ),
+                              if (kn != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: p.tealAccent.withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(
+                                    kn.date,
+                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: p.tealAccent),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (kn == null)
+                            Text(
+                              store.tr(
+                                'بانتظار do7a_knowledge_summary.json من مجلد Do7aHubSync لعرض إحصائيات الملاحظات والمسارات والبطاقات.',
+                                'Waiting for do7a_knowledge_summary.json from Do7aHubSync for notes, tracks, and due cards stats.',
+                              ),
+                              style: TextStyle(fontSize: 12, color: p.textSecondary),
+                            )
+                          else ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                _MiniStat(label: store.tr('ملاحظات', 'Notes'), value: '${kn.totalNotes}', color: p.tealAccent),
+                                _MiniStat(label: store.tr('اليوم', 'Today'), value: '${kn.notesToday}', color: p.primaryAccent),
+                                _MiniStat(label: store.tr('مسارات', 'Tracks'), value: '${kn.tracksCount}', color: p.warning),
+                                _MiniStat(label: store.tr('للمراجعة', 'Due'), value: '${kn.dueCards}', color: p.textPrimary),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              store.tr('مذاكرة اليوم: ${kn.studyMinutesToday} دقيقة', 'Study today: ${kn.studyMinutesToday}m'),
+                              style: TextStyle(fontSize: 11, color: p.textSecondary, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: FilledButton.tonalIcon(
+                              onPressed: () => _openSibling('knowledge', 'Do7a Knowledge'),
+                              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                              label: Text(store.tr('فتح Do7a Knowledge', 'Open Do7a Knowledge')),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (store.snapshots.any((s) => s.knowledgeNotes != null))
+                      SnapshotTrendCard(
+                        title: store.tr('نمو قاعدة المعرفة', 'Knowledge Notes Trend'),
+                        snapshots: store.snapshots,
+                        valueSelector: (s) => s.knowledgeNotes,
+                        color: p.tealAccent,
+                        unit: store.tr(' ملاحظة', 'n'),
+                      ),
+                  ],
+                ),
+
+                // Tab 2: Tracks & Local SM-2 Flashcards
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+                  children: [
+                    SectionHeader(
+                      title: '${store.tr('مراجعة البطاقات (SM-2)', 'Flashcards Review (SM-2)')} (${dueCards.length})',
+                      trailing: IconButton(icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _showAddCard),
+                    ),
+                    if (dueCards.isEmpty)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            store.tr('أحسنت! لا توجد بطاقات مستحقة اليوم.', 'All caught up! No cards due today.'),
+                            style: TextStyle(color: p.textSecondary),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
+                      )
+                    else
+                      () {
+                        final card = dueCards.first;
+                        final revealed = _revealedCardId == card.id;
+                        return Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(card.front, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: p.textPrimary)),
+                                const SizedBox(height: 12),
+                                if (revealed) ...[
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: p.cardElevated,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(card.back, style: TextStyle(color: p.tealAccent, fontSize: 14)),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: () {
+                                            store.reviewFlashcard(card.id, 1);
+                                            setState(() => _revealedCardId = null);
+                                          },
+                                          child: Text(store.tr('أعد', 'Again')),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: FilledButton(
+                                          onPressed: () {
+                                            store.reviewFlashcard(card.id, 4);
+                                            setState(() => _revealedCardId = null);
+                                          },
+                                          child: Text(store.tr('جيد', 'Good')),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: FilledButton.tonal(
+                                          onPressed: () {
+                                            store.reviewFlashcard(card.id, 5);
+                                            setState(() => _revealedCardId = null);
+                                          },
+                                          child: Text(store.tr('سهل', 'Easy')),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ] else
+                                  FilledButton.tonal(
+                                    onPressed: () => setState(() => _revealedCardId = card.id),
+                                    child: Text(store.tr('إظهار الإجابة', 'Show Answer')),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }(),
+                    const SizedBox(height: 18),
+                    SectionHeader(title: store.tr('المسارات والمواد', 'Subjects')),
+                    if (store.subjects.isEmpty)
+                      EmptyStateCard(
+                        icon: Icons.menu_book_rounded,
+                        title: store.tr('لا توجد مواد بعد', 'No subjects yet'),
+                        subtitle: store.tr('أضف مادة جديدة من الزر بالأسفل.', 'Tap Subject below to add a study track.'),
+                      )
+                    else
+                      ...store.subjects.map((sub) {
+                        final ratio = sub.targetHours > 0 ? (sub.completedHours / sub.targetHours).clamp(0.0, 1.0) : 0.0;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          store.isAr ? sub.nameAr : sub.name,
+                                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: p.textPrimary),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${sub.completedHours.toStringAsFixed(1)} / ${sub.targetHours.toStringAsFixed(0)}h',
+                                        style: TextStyle(fontWeight: FontWeight.w700, color: p.tealAccent, fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                  if (sub.courseName.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(sub.courseName, style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                                  ],
+                                  const SizedBox(height: 8),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: LinearProgressIndicator(
+                                      value: ratio,
+                                      minHeight: 6,
+                                      backgroundColor: p.divider,
+                                      valueColor: AlwaysStoppedAnimation(p.primaryAccent),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: TextButton.icon(
+                                      onPressed: () => store.addStudySession(
+                                        subjectId: sub.id,
+                                        topic: store.tr('جلسة دراسة سريعة', 'Quick study session'),
+                                        minutes: 30,
+                                      ),
+                                      icon: const Icon(Icons.add_rounded, size: 16),
+                                      label: Text(store.tr('+30 دقيقة', '+30 min')),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                  ],
                 ),
-              );
-            }),
-        ],
-      ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1108,7 +1270,7 @@ class SettingsScreen extends StatelessWidget {
                         shape: const Border(),
                         collapsedShape: const Border(),
                         tilePadding: const EdgeInsets.symmetric(horizontal: 14),
-                        title: Text(store.tr('تفاصيل الملفات (3)', 'Summary Files (3)'), style: TextStyle(fontSize: 13, color: p.textSecondary, fontWeight: FontWeight.w600)),
+                        title: Text(store.tr('تفاصيل الملفات (4)', 'Summary Files (4)'), style: TextStyle(fontSize: 13, color: p.textSecondary, fontWeight: FontWeight.w600)),
                         children: [
                           ListTile(
                             dense: true,
@@ -1147,6 +1309,19 @@ class SettingsScreen extends StatelessWidget {
                             trailing: IconButton(
                               icon: const Icon(Icons.input_rounded, size: 18),
                               onPressed: () => _showSummaryImportDialog(context, 'cardmemo_summary.json'),
+                            ),
+                          ),
+                          ListTile(
+                            dense: true,
+                            leading: Icon(Icons.auto_stories_rounded, size: 18, color: p.tealAccent),
+                            title: const Text('do7a_knowledge_summary.json', style: TextStyle(fontSize: 12.5)),
+                            subtitle: Text(
+                              store.do7aKnowledgeSummary != null ? 'Hash: ${store.do7aKnowledgeSummary!.hash.substring(0, 8)}' : '—',
+                              style: TextStyle(fontSize: 11, color: p.textMuted),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.input_rounded, size: 18),
+                              onPressed: () => _showSummaryImportDialog(context, 'do7a_knowledge_summary.json'),
                             ),
                           ),
                         ],
@@ -1320,7 +1495,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
-                    'Do7a Hub v1.8.0+9',
+                    'Do7a Hub v1.9.0+10',
                     style: TextStyle(fontSize: 12, color: p.textMuted),
                   ),
                 ),

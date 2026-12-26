@@ -109,6 +109,36 @@ void main() {
       'bestStreak': 12,
     }).toJson()));
     expect(habRes.status, 'updated');
+
+    // Do7a Knowledge ingestion & hash dedup
+    final knJson = jsonEncode({
+      'schemaVersion': 1,
+      'app': 'do7a_knowledge',
+      'updatedAt': '2026-12-26T06:00:00Z',
+      'date': '2026-12-26',
+      'totalNotes': 42,
+      'notesToday': 3,
+      'tracksCount': 5,
+      'dueCards': 7,
+      'studyMinutesToday': 45,
+    });
+    final knRes1 = await store.applyExternalSummaryJson(knJson);
+    expect(knRes1.status, 'updated');
+    expect(store.do7aKnowledgeSummary?.totalNotes, 42);
+
+    final knSameFields = jsonEncode({
+      'schemaVersion': 1,
+      'app': 'do7a_knowledge',
+      'updatedAt': '2026-12-26T07:00:00Z',
+      'date': '2026-12-26',
+      'totalNotes': 42,
+      'notesToday': 3,
+      'tracksCount': 5,
+      'dueCards': 7,
+      'studyMinutesToday': 45,
+    });
+    final knRes2 = await store.applyExternalSummaryJson(knSameFields);
+    expect(knRes2.status, 'unchanged');
   });
 
   testWidgets('Do7aHubApp renders home shell with Connected Apps Hub', (tester) async {
@@ -119,5 +149,6 @@ void main() {
     expect(find.text('My Finance'), findsOneWidget);
     expect(find.text('Habits360'), findsOneWidget);
     expect(find.text('CardMemo'), findsOneWidget);
+    expect(find.text('Do7a Knowledge'), findsOneWidget);
   });
 }

@@ -38,6 +38,7 @@ class HubStore extends ChangeNotifier {
   MyFinanceSummary? myFinanceSummary;
   Habits360Summary? habits360Summary;
   CardMemoSummary? cardMemoSummary;
+  Do7aKnowledgeSummary? do7aKnowledgeSummary;
   List<HubDailySnapshot> snapshots = [];
 
   // Home customization toggles
@@ -51,6 +52,7 @@ class HubStore extends ChangeNotifier {
   String financeAppPkg = 'com.do7a.finance';
   String habitsAppPkg = 'com.personal.habittracker.my_habit_tracker';
   String cardMemoAppPkg = 'com.do7a.cardmemo';
+  String knowledgeAppPkg = 'com.do7a.knowledge';
 
   // Collections (including tombstoned records for sync compatibility)
   List<TaskRecord> _tasks = [];
@@ -165,11 +167,13 @@ class HubStore extends ChangeNotifier {
           'financeAppPkg': financeAppPkg,
           'habitsAppPkg': habitsAppPkg,
           'cardMemoAppPkg': cardMemoAppPkg,
+          'knowledgeAppPkg': knowledgeAppPkg,
         },
         'externalSummaries': {
           'my_finance': myFinanceSummary?.toJson(),
           'habits360': habits360Summary?.toJson(),
           'cardmemo': cardMemoSummary?.toJson(),
+          'do7a_knowledge': do7aKnowledgeSummary?.toJson(),
         },
         'snapshots': snapshots.map((e) => e.toJson()).toList(),
         'data': {
@@ -220,6 +224,7 @@ class HubStore extends ChangeNotifier {
       financeAppPkg = s['financeAppPkg'] as String? ?? 'com.do7a.finance';
       habitsAppPkg = s['habitsAppPkg'] as String? ?? 'com.personal.habittracker.my_habit_tracker';
       cardMemoAppPkg = s['cardMemoAppPkg'] as String? ?? 'com.do7a.cardmemo';
+      knowledgeAppPkg = s['knowledgeAppPkg'] as String? ?? 'com.do7a.knowledge';
     }
     snapshots = (map['snapshots'] as List<dynamic>? ?? [])
         .map((e) => HubDailySnapshot.fromJson(e as Map<String, dynamic>))
@@ -234,6 +239,9 @@ class HubStore extends ChangeNotifier {
       }
       if (ext['cardmemo'] is Map<String, dynamic>) {
         cardMemoSummary = CardMemoSummary.fromJson(ext['cardmemo'] as Map<String, dynamic>);
+      }
+      if (ext['do7a_knowledge'] is Map<String, dynamic>) {
+        do7aKnowledgeSummary = Do7aKnowledgeSummary.fromJson(ext['do7a_knowledge'] as Map<String, dynamic>);
       }
     }
     final d = map['data'] as Map<String, dynamic>? ?? {};
@@ -1623,6 +1631,16 @@ class HubStore extends ChangeNotifier {
         lastSyncAt = _now();
         await _persist();
         return const SummaryApplyResult(status: 'updated', app: 'cardmemo');
+      } else if (app == 'do7a_knowledge') {
+        final s = Do7aKnowledgeSummary.fromJson(decoded);
+        if (do7aKnowledgeSummary != null && do7aKnowledgeSummary!.hash == s.hash) {
+          return const SummaryApplyResult(status: 'unchanged', app: 'do7a_knowledge');
+        }
+        do7aKnowledgeSummary = s;
+        _recordSnapshot(s.date.isNotEmpty ? s.date : DateUtil.todayISO(), knowledgeNotes: s.totalNotes);
+        lastSyncAt = _now();
+        await _persist();
+        return const SummaryApplyResult(status: 'updated', app: 'do7a_knowledge');
       }
       return SummaryApplyResult(status: 'invalid', message: 'Unknown app key: $app');
     } catch (e) {
@@ -1635,6 +1653,7 @@ class HubStore extends ChangeNotifier {
     int? financeNetMinor,
     int? habitsCompletionPct,
     int? cardMemoWords,
+    int? knowledgeNotes,
   }) {
     final idx = snapshots.indexWhere((s) => s.date == date);
     if (idx >= 0) {
@@ -1642,6 +1661,7 @@ class HubStore extends ChangeNotifier {
         financeNetMinor: financeNetMinor,
         habitsCompletionPct: habitsCompletionPct,
         cardMemoWords: cardMemoWords,
+        knowledgeNotes: knowledgeNotes,
       );
     } else {
       snapshots.add(HubDailySnapshot(
@@ -1649,6 +1669,7 @@ class HubStore extends ChangeNotifier {
         financeNetMinor: financeNetMinor,
         habitsCompletionPct: habitsCompletionPct,
         cardMemoWords: cardMemoWords,
+        knowledgeNotes: knowledgeNotes,
       ));
       snapshots.sort((a, b) => a.date.compareTo(b.date));
       if (snapshots.length > 30) {
@@ -1678,6 +1699,7 @@ class HubStore extends ChangeNotifier {
     if (appKey == 'my_finance') financeAppPkg = clean;
     if (appKey == 'habits360') habitsAppPkg = clean;
     if (appKey == 'cardmemo') cardMemoAppPkg = clean;
+    if (appKey == 'do7a_knowledge') knowledgeAppPkg = clean;
     await _persist();
   }
 
@@ -1686,6 +1708,7 @@ class HubStore extends ChangeNotifier {
       'my_finance' => (financeAppPkg, 'finance,my finance,do7a finance'),
       'habits360' => (habitsAppPkg, 'habit360,habit,my_habit_tracker'),
       'cardmemo' => (cardMemoAppPkg, 'cardmemo,card memo,lexisprint'),
+      'do7a_knowledge' => (knowledgeAppPkg, 'do7a knowledge,knowledge,notes'),
       _ => ('', ''),
     };
     return SafSyncService.launchApp(pkg, keyword: kw);
@@ -1695,6 +1718,7 @@ class HubStore extends ChangeNotifier {
     if (appKey == 'my_finance') myFinanceSummary = null;
     if (appKey == 'habits360') habits360Summary = null;
     if (appKey == 'cardmemo') cardMemoSummary = null;
+    if (appKey == 'do7a_knowledge') do7aKnowledgeSummary = null;
     await _persist();
   }
 
@@ -1730,6 +1754,22 @@ class HubStore extends ChangeNotifier {
       'reviewMinutesToday': 35,
       'weeklyTotalItems': 142,
     });
+    do7aKnowledgeSummary = Do7aKnowledgeSummary.fromJson({
+      'updatedAt': now,
+      'date': today,
+      'totalNotes': 68,
+      'notesToday': 3,
+      'tracksCount': 6,
+      'dueCards': 9,
+      'studyMinutesToday': 45,
+    });
+    _recordSnapshot(
+      today,
+      financeNetMinor: 1605000,
+      habitsCompletionPct: 83,
+      cardMemoWords: 24,
+      knowledgeNotes: 68,
+    );
     lastSyncAt = now;
     await _persist();
   }

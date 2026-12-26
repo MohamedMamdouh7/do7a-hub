@@ -237,6 +237,7 @@ Future<void> showWeeklyReviewSheet(BuildContext context, HubStore store) async {
   final fin = store.myFinanceSummary;
   final hab = store.habits360Summary;
   final cm = store.cardMemoSummary;
+  final kn = store.do7aKnowledgeSummary;
 
   final summaryText = StringBuffer()
     ..writeln('Do7a Hub — Weekly Review ($weekAgo → $today)')
@@ -250,7 +251,10 @@ Future<void> showWeeklyReviewSheet(BuildContext context, HubStore store) async {
         : '• Habits360: not synced')
     ..writeln(cm != null
         ? '• CardMemo: ${cm.wordsToday} words today | ${cm.weeklyTotalItems} weekly items'
-        : '• CardMemo: not synced');
+        : '• CardMemo: not synced')
+    ..writeln(kn != null
+        ? '• Do7a Knowledge: ${kn.totalNotes} notes (+${kn.notesToday} today) | ${kn.dueCards} due'
+        : '• Do7a Knowledge: not synced');
 
   await showModalBottomSheet<void>(
     context: context,
@@ -298,6 +302,12 @@ Future<void> showWeeklyReviewSheet(BuildContext context, HubStore store) async {
             color: p.warning,
             label: 'CardMemo',
             value: cm != null ? '${cm.weeklyTotalItems} ${store.tr('عنصر', 'items')}' : '—',
+          ),
+          _ReviewRow(
+            icon: Icons.auto_stories_rounded,
+            color: p.tealAccent,
+            label: 'Do7a Knowledge',
+            value: kn != null ? '${kn.totalNotes} ${store.tr('ملاحظة', 'notes')}' : '—',
           ),
           const SizedBox(height: 16),
           FilledButton.icon(

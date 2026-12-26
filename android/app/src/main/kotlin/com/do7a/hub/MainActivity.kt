@@ -18,7 +18,8 @@ class MainActivity : FlutterActivity() {
     private val targetFiles = setOf(
         "my_finance_summary.json",
         "habits360_summary.json",
-        "cardmemo_summary.json"
+        "cardmemo_summary.json",
+        "do7a_knowledge_summary.json"
     )
 
     private var pendingPickResult: MethodChannel.Result? = null

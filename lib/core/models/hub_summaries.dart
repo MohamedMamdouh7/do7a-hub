@@ -190,6 +190,65 @@ class CardMemoSummary {
   }
 }
 
+/// Contract v1: `do7a_knowledge_summary.json`
+class Do7aKnowledgeSummary {
+  const Do7aKnowledgeSummary({
+    required this.updatedAt,
+    required this.hash,
+    required this.date,
+    required this.totalNotes,
+    required this.notesToday,
+    required this.tracksCount,
+    required this.dueCards,
+    required this.studyMinutesToday,
+  });
+
+  final String updatedAt;
+  final String hash;
+  final String date;
+  final int totalNotes;
+  final int notesToday;
+  final int tracksCount;
+  final int dueCards;
+  final int studyMinutesToday;
+
+  Map<String, dynamic> toJson() => {
+        'schemaVersion': 1,
+        'app': 'do7a_knowledge',
+        'updatedAt': updatedAt,
+        'hash': hash,
+        'date': date,
+        'totalNotes': totalNotes,
+        'notesToday': notesToday,
+        'tracksCount': tracksCount,
+        'dueCards': dueCards,
+        'studyMinutesToday': studyMinutesToday,
+      };
+
+  factory Do7aKnowledgeSummary.fromJson(Map<String, dynamic> j) {
+    final fields = <String, dynamic>{
+      'date': (j['date'] ?? '').toString(),
+      'totalNotes': (j['totalNotes'] as num?)?.toInt() ?? 0,
+      'notesToday': (j['notesToday'] as num?)?.toInt() ?? 0,
+      'tracksCount': (j['tracksCount'] as num?)?.toInt() ?? 0,
+      'dueCards': (j['dueCards'] as num?)?.toInt() ?? 0,
+      'studyMinutesToday': (j['studyMinutesToday'] as num?)?.toInt() ?? 0,
+    };
+    return Do7aKnowledgeSummary(
+      updatedAt: (j['updatedAt'] ?? DateTime.now().toIso8601String()).toString(),
+      hash: (j['hash']?.toString().isNotEmpty ?? false)
+          ? j['hash'].toString()
+          : computeSummaryHash(fields),
+      date: fields['date'] as String,
+      totalNotes: fields['totalNotes'] as int,
+      notesToday: fields['notesToday'] as int,
+      tracksCount: fields['tracksCount'] as int,
+      dueCards: fields['dueCards'] as int,
+      studyMinutesToday: fields['studyMinutesToday'] as int,
+    );
+  }
+}
+
 class SummaryApplyResult {
   const SummaryApplyResult({
     required this.status, // updated | unchanged | invalid
@@ -211,23 +270,27 @@ class HubDailySnapshot {
     this.financeNetMinor,
     this.habitsCompletionPct,
     this.cardMemoWords,
+    this.knowledgeNotes,
   });
 
   final String date; // YYYY-MM-DD
   final int? financeNetMinor;
   final int? habitsCompletionPct;
   final int? cardMemoWords;
+  final int? knowledgeNotes;
 
   HubDailySnapshot copyWith({
     int? financeNetMinor,
     int? habitsCompletionPct,
     int? cardMemoWords,
+    int? knowledgeNotes,
   }) =>
       HubDailySnapshot(
         date: date,
         financeNetMinor: financeNetMinor ?? this.financeNetMinor,
         habitsCompletionPct: habitsCompletionPct ?? this.habitsCompletionPct,
         cardMemoWords: cardMemoWords ?? this.cardMemoWords,
+        knowledgeNotes: knowledgeNotes ?? this.knowledgeNotes,
       );
 
   Map<String, dynamic> toJson() => {
@@ -235,6 +298,7 @@ class HubDailySnapshot {
         'financeNetMinor': financeNetMinor,
         'habitsCompletionPct': habitsCompletionPct,
         'cardMemoWords': cardMemoWords,
+        'knowledgeNotes': knowledgeNotes,
       };
 
   factory HubDailySnapshot.fromJson(Map<String, dynamic> j) => HubDailySnapshot(
@@ -242,6 +306,8 @@ class HubDailySnapshot {
         financeNetMinor: (j['financeNetMinor'] as num?)?.toInt(),
         habitsCompletionPct: (j['habitsCompletionPct'] as num?)?.toInt(),
         cardMemoWords: (j['cardMemoWords'] as num?)?.toInt(),
+        knowledgeNotes: (j['knowledgeNotes'] as num?)?.toInt(),
       );
 }
+
 
