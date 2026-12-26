@@ -1,11 +1,17 @@
 import 'dart:convert';
 import 'package:do7a_hub/core/data/external_bridge.dart';
 import 'package:do7a_hub/core/data/hub_store.dart';
+import 'package:do7a_hub/core/models/hub_summaries.dart';
 import 'package:do7a_hub/core/utils/money.dart';
 import 'package:do7a_hub/main.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('Money minor unit parsing and formatting', () {
     expect(Money.parseMajorToMinor('125.50'), 12550);
     expect(Money.parseMajorToMinor('1,200'), 120000);
@@ -47,10 +53,71 @@ void main() {
     expect(res.transactions[1].type, 'income');
   });
 
-  testWidgets('Do7aHubApp renders home shell', (tester) async {
+  test('Golden Hybrid v1 summary ingestion & hash deduplication', () async {
+    final store = HubStore();
+    await store.init();
+
+    final finJson = jsonEncode({
+      'schemaVersion': 1,
+      'app': 'my_finance',
+      'updatedAt': '2026-12-26T04:00:00Z',
+      'month': '2026-12',
+      'currency': 'EGP',
+      'incomeMinor': 2500000,
+      'expenseMinor': 1000000,
+      'netBalanceMinor': 1500000,
+      'savingsRatePct': 60,
+      'upcomingBillsCount': 1,
+    });
+    final r1 = await store.applyExternalSummaryJson(finJson);
+    expect(r1.status, 'updated');
+    expect(store.myFinanceSummary?.netBalanceMinor, 1500000);
+
+    // Same fields, different updatedAt -> skipped via deterministic hash
+    final finSameFields = jsonEncode({
+      'schemaVersion': 1,
+      'app': 'my_finance',
+      'updatedAt': '2026-12-26T05:00:00Z',
+      'month': '2026-12',
+      'currency': 'EGP',
+      'incomeMinor': 2500000,
+      'expenseMinor': 1000000,
+      'netBalanceMinor': 1500000,
+      'savingsRatePct': 60,
+      'upcomingBillsCount': 1,
+    });
+    final r2 = await store.applyExternalSummaryJson(finSameFields);
+    expect(r2.status, 'unchanged');
+
+    // CardMemo & Habits360
+    final cmRes = await store.applyExternalSummaryJson(jsonEncode(CardMemoSummary.fromJson({
+      'date': '2026-12-26',
+      'wordsToday': 20,
+      'videosToday': 2,
+      'grammarToday': 1,
+      'reviewMinutesToday': 30,
+      'weeklyTotalItems': 110,
+    }).toJson()));
+    expect(cmRes.status, 'updated');
+
+    final habRes = await store.applyExternalSummaryJson(jsonEncode(Habits360Summary.fromJson({
+      'date': '2026-12-26',
+      'totalHabits': 6,
+      'doneToday': 4,
+      'skippedToday': 1,
+      'completionPct': 80,
+      'bestStreak': 12,
+    }).toJson()));
+    expect(habRes.status, 'updated');
+  });
+
+  testWidgets('Do7aHubApp renders home shell with Connected Apps Hub', (tester) async {
     final store = HubStore();
     await tester.pumpWidget(Do7aHubApp(store: store));
     await tester.pump();
     expect(find.text('Do7a Hub'), findsWidgets);
+    expect(find.text('My Finance'), findsOneWidget);
+    expect(find.text('Habits360'), findsOneWidget);
+    expect(find.text('CardMemo'), findsOneWidget);
   });
 }

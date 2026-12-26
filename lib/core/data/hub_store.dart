@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import '../models/hub_summaries.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
@@ -29,6 +30,12 @@ class HubStore extends ChangeNotifier {
   int reminderMinute = 0;
   String? driveAccountEmail;
   String? lastSyncAt;
+  String syncFolderName = 'Do7aHubSync';
+
+  // Connected Apps Hub (Golden Hybrid v1 one-way summary caches — works offline!)
+  MyFinanceSummary? myFinanceSummary;
+  Habits360Summary? habits360Summary;
+  CardMemoSummary? cardMemoSummary;
 
   // Collections (including tombstoned records for sync compatibility)
   List<TaskRecord> _tasks = [];
@@ -134,6 +141,12 @@ class HubStore extends ChangeNotifier {
           'reminderMinute': reminderMinute,
           'driveAccountEmail': driveAccountEmail,
           'lastSyncAt': lastSyncAt,
+          'syncFolderName': syncFolderName,
+        },
+        'externalSummaries': {
+          'my_finance': myFinanceSummary?.toJson(),
+          'habits360': habits360Summary?.toJson(),
+          'cardmemo': cardMemoSummary?.toJson(),
         },
         'data': {
           'tasks': _tasks.map((e) => e.toJson()).toList(),
@@ -174,6 +187,19 @@ class HubStore extends ChangeNotifier {
       reminderMinute = s['reminderMinute'] as int? ?? 0;
       driveAccountEmail = s['driveAccountEmail'] as String?;
       lastSyncAt = s['lastSyncAt'] as String?;
+      syncFolderName = s['syncFolderName'] as String? ?? 'Do7aHubSync';
+    }
+    final ext = map['externalSummaries'] as Map<String, dynamic>?;
+    if (ext != null) {
+      if (ext['my_finance'] is Map<String, dynamic>) {
+        myFinanceSummary = MyFinanceSummary.fromJson(ext['my_finance'] as Map<String, dynamic>);
+      }
+      if (ext['habits360'] is Map<String, dynamic>) {
+        habits360Summary = Habits360Summary.fromJson(ext['habits360'] as Map<String, dynamic>);
+      }
+      if (ext['cardmemo'] is Map<String, dynamic>) {
+        cardMemoSummary = CardMemoSummary.fromJson(ext['cardmemo'] as Map<String, dynamic>);
+      }
     }
     final d = map['data'] as Map<String, dynamic>? ?? {};
     List<T> parse<T>(String k, T Function(Map<String, dynamic>) fn) =>
@@ -1523,5 +1549,91 @@ class HubStore extends ChangeNotifier {
     if (email != null) lastSyncAt = _now();
     await _persist();
   }
+
+  // ---- Connected Apps Hub (Golden Hybrid v1 — Hash Deduplicated + Offline Cached) ----
+  Future<SummaryApplyResult> applyExternalSummaryJson(String rawJson) async {
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) {
+        return const SummaryApplyResult(status: 'invalid', message: 'Expected JSON object.');
+      }
+      final app = (decoded['app'] ?? '').toString().toLowerCase().trim();
+      if (app == 'my_finance') {
+        final s = MyFinanceSummary.fromJson(decoded);
+        if (myFinanceSummary != null && myFinanceSummary!.hash == s.hash) {
+          return const SummaryApplyResult(status: 'unchanged', app: 'my_finance');
+        }
+        myFinanceSummary = s;
+        lastSyncAt = _now();
+        await _persist();
+        return const SummaryApplyResult(status: 'updated', app: 'my_finance');
+      } else if (app == 'habits360') {
+        final s = Habits360Summary.fromJson(decoded);
+        if (habits360Summary != null && habits360Summary!.hash == s.hash) {
+          return const SummaryApplyResult(status: 'unchanged', app: 'habits360');
+        }
+        habits360Summary = s;
+        lastSyncAt = _now();
+        await _persist();
+        return const SummaryApplyResult(status: 'updated', app: 'habits360');
+      } else if (app == 'cardmemo') {
+        final s = CardMemoSummary.fromJson(decoded);
+        if (cardMemoSummary != null && cardMemoSummary!.hash == s.hash) {
+          return const SummaryApplyResult(status: 'unchanged', app: 'cardmemo');
+        }
+        cardMemoSummary = s;
+        lastSyncAt = _now();
+        await _persist();
+        return const SummaryApplyResult(status: 'updated', app: 'cardmemo');
+      }
+      return SummaryApplyResult(status: 'invalid', message: 'Unknown app key: $app');
+    } catch (e) {
+      return SummaryApplyResult(status: 'invalid', message: 'Invalid JSON: $e');
+    }
+  }
+
+  Future<void> clearExternalSummary(String appKey) async {
+    if (appKey == 'my_finance') myFinanceSummary = null;
+    if (appKey == 'habits360') habits360Summary = null;
+    if (appKey == 'cardmemo') cardMemoSummary = null;
+    await _persist();
+  }
+
+  Future<void> loadSampleExternalSummaries() async {
+    final now = _now();
+    final today = DateUtil.todayISO();
+    final month = DateUtil.currentMonthISO();
+    myFinanceSummary = MyFinanceSummary.fromJson({
+      'updatedAt': now,
+      'month': month,
+      'currency': currency,
+      'incomeMinor': 2850000,
+      'expenseMinor': 1245000,
+      'netBalanceMinor': 1605000,
+      'savingsRatePct': 56,
+      'upcomingBillsCount': 2,
+    });
+    habits360Summary = Habits360Summary.fromJson({
+      'updatedAt': now,
+      'date': today,
+      'totalHabits': 7,
+      'doneToday': 5,
+      'skippedToday': 1,
+      'completionPct': 83,
+      'bestStreak': 14,
+    });
+    cardMemoSummary = CardMemoSummary.fromJson({
+      'updatedAt': now,
+      'date': today,
+      'wordsToday': 24,
+      'videosToday': 2,
+      'grammarToday': 1,
+      'reviewMinutesToday': 35,
+      'weeklyTotalItems': 142,
+    });
+    lastSyncAt = now;
+    await _persist();
+  }
 }
+
 

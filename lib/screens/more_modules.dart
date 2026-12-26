@@ -786,6 +786,48 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _showSummaryImportDialog(BuildContext context, String fileName) async {
+    final ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${store.tr('تحديث', 'Import')} $fileName'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: TextField(
+            controller: ctrl,
+            maxLines: 6,
+            decoration: const InputDecoration(hintText: '{"schemaVersion": 1, "app": "...", ...}'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (data?.text != null) ctrl.text = data!.text!;
+            },
+            child: Text(store.tr('لصق', 'Paste')),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final res = await store.applyExternalSummaryJson(ctrl.text);
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) {
+                final msg = switch (res.status) {
+                  'updated' => store.tr('تم تحديث الملخص بنجاح (${res.app})', 'Summary updated (${res.app})'),
+                  'unchanged' => store.tr('البيانات لم تتغير (نفس الـ Hash — 0 KB)', 'Unchanged (same hash — skipped)'),
+                  _ => res.message ?? 'Invalid JSON',
+                };
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+              }
+            },
+            child: Text(store.tr('تطبيق', 'Apply')),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -816,6 +858,71 @@ class SettingsScreen extends StatelessWidget {
                   );
                 }).toList(),
               ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SectionHeader(title: store.tr('ملخص تطبيقاتي (الحل الذهبي v1)', 'Connected Apps Hub (Golden Hybrid v1)')),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.folder_shared_outlined, color: p.tealAccent),
+                  title: Text(store.tr('مجلد المزامنة الموحد', 'Shared Sync Folder')),
+                  subtitle: Text(
+                    '${store.syncFolderName}/  •  ${store.lastSyncAt != null ? store.lastSyncAt!.substring(0, 16).replaceAll('T', ' ') : store.tr('أوفلاين', 'Offline')}',
+                    style: TextStyle(fontSize: 11, color: p.textSecondary),
+                  ),
+                  trailing: TextButton(
+                    onPressed: store.loadSampleExternalSummaries,
+                    child: Text(store.tr('معاينة', 'Preview')),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.account_balance_wallet_rounded, color: p.tealAccent),
+                  title: const Text('my_finance_summary.json'),
+                  subtitle: Text(
+                    store.myFinanceSummary != null
+                        ? 'Hash: ${store.myFinanceSummary!.hash.substring(0, 8)} • ${store.myFinanceSummary!.month}'
+                        : store.tr('غير مرتبط بعد — اضغط للصق/استيراد', 'Not linked yet — tap to paste/import'),
+                    style: TextStyle(fontSize: 11, color: p.textSecondary),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.input_rounded, size: 20),
+                    onPressed: () => _showSummaryImportDialog(context, 'my_finance_summary.json'),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.track_changes_rounded, color: p.primaryAccent),
+                  title: const Text('habits360_summary.json'),
+                  subtitle: Text(
+                    store.habits360Summary != null
+                        ? 'Hash: ${store.habits360Summary!.hash.substring(0, 8)} • ${store.habits360Summary!.completionPct}%'
+                        : store.tr('غير مرتبط بعد — اضغط للصق/استيراد', 'Not linked yet — tap to paste/import'),
+                    style: TextStyle(fontSize: 11, color: p.textSecondary),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.input_rounded, size: 20),
+                    onPressed: () => _showSummaryImportDialog(context, 'habits360_summary.json'),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.style_rounded, color: p.warning),
+                  title: const Text('cardmemo_summary.json'),
+                  subtitle: Text(
+                    store.cardMemoSummary != null
+                        ? 'Hash: ${store.cardMemoSummary!.hash.substring(0, 8)} • ${store.cardMemoSummary!.wordsToday}w'
+                        : store.tr('غير مرتبط بعد — اضغط للصق/استيراد', 'Not linked yet — tap to paste/import'),
+                    style: TextStyle(fontSize: 11, color: p.textSecondary),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.input_rounded, size: 20),
+                    onPressed: () => _showSummaryImportDialog(context, 'cardmemo_summary.json'),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -1011,7 +1118,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'Do7a Hub v1.1.0+2 • Android & Web Ready',
+              'Do7a Hub v1.2.0+3 • Android & Web Ready',
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
           ),

@@ -6,6 +6,7 @@ import '../core/utils/finance_engine.dart';
 import '../core/utils/money.dart';
 import '../core/utils/progress_stats.dart';
 import '../widgets/common.dart';
+import '../widgets/connected_apps_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -229,6 +230,13 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
               ],
+
+              // Connected Apps Hub (Golden Hybrid v1 read-only cached summaries)
+              ConnectedAppsSection(
+                store: store,
+                onOpenSettings: () => onNavigateIndex(8),
+              ),
+              const SizedBox(height: 18),
 
               // Quick Metrics 2x2
               Row(
