@@ -45,7 +45,6 @@ class _Do7aHubAppState extends State<Do7aHubApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Auto-refresh cached summaries whenever returning to Do7a Hub.
       widget.store.syncFromSafFolder();
     }
   }
@@ -93,7 +92,7 @@ class _HubShellState extends State<HubShell> {
       context: context,
       isScrollControlled: true,
       backgroundColor: context.palette.cardBg,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (_) => FocusTimerSheet(
         initialMinutes: widget.store.focusMinutes,
         isAr: widget.store.isAr,
@@ -102,6 +101,7 @@ class _HubShellState extends State<HubShell> {
   }
 
   void _openMenu() => _scaffoldKey.currentState?.openDrawer();
+  void _openSettings() => setState(() => _selectedIndex = 8);
 
   @override
   Widget build(BuildContext context) {
@@ -128,8 +128,8 @@ class _HubShellState extends State<HubShell> {
           onOpenMenu: _openMenu,
         ),
       1 => TasksScreen(store: store, onOpenMenu: _openMenu),
-      2 => HabitsScreen(store: store, onOpenMenu: _openMenu),
-      3 => FinanceScreen(store: store, onOpenMenu: _openMenu),
+      2 => HabitsScreen(store: store, onOpenMenu: _openMenu, onOpenSettings: _openSettings),
+      3 => FinanceScreen(store: store, onOpenMenu: _openMenu, onOpenSettings: _openSettings),
       4 => LearningScreen(store: store, onOpenMenu: _openMenu),
       5 => KnowledgeScreen(store: store, onOpenMenu: _openMenu),
       6 => HomeMgmtScreen(store: store, onOpenMenu: _openMenu),
@@ -141,6 +141,7 @@ class _HubShellState extends State<HubShell> {
 
     return Scaffold(
       key: _scaffoldKey,
+      extendBody: !wide,
       floatingActionButton: _selectedIndex == 0
           ? FloatingActionButton.extended(
               onPressed: () => showGlobalQuickAdd(context, store),
@@ -152,6 +153,9 @@ class _HubShellState extends State<HubShell> {
           ? null
           : Drawer(
               backgroundColor: p.headerBg,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(28)),
+              ),
               child: SafeArea(
                 child: Column(
                   children: [
@@ -160,11 +164,11 @@ class _HubShellState extends State<HubShell> {
                       child: Row(
                         children: [
                           Container(
-                            width: 38,
-                            height: 38,
+                            width: 40,
+                            height: 40,
                             decoration: BoxDecoration(
                               color: p.tealAccent,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(14),
                             ),
                             alignment: Alignment.center,
                             child: const Text('D7', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF04261F))),
@@ -177,26 +181,30 @@ class _HubShellState extends State<HubShell> {
                     const Divider(height: 1),
                     Expanded(
                       child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
                         itemCount: modules.length,
                         itemBuilder: (ctx, i) {
                           final m = modules[i];
                           final active = _selectedIndex == i;
-                          return ListTile(
-                            selected: active,
-                            selectedTileColor: p.tealAccent.withValues(alpha: 0.14),
-                            leading: Icon(m.icon, color: active ? p.tealAccent : p.textSecondary),
-                            title: Text(
-                              m.label,
-                              style: TextStyle(
-                                color: active ? p.tealAccent : p.textPrimary,
-                                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                              selected: active,
+                              selectedTileColor: p.tealAccent.withValues(alpha: 0.14),
+                              leading: Icon(m.icon, color: active ? p.tealAccent : p.textSecondary),
+                              title: Text(
+                                m.label,
+                                style: TextStyle(
+                                  color: active ? p.tealAccent : p.textPrimary,
+                                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                                ),
                               ),
+                              onTap: () {
+                                setState(() => _selectedIndex = i);
+                                Navigator.pop(ctx);
+                              },
                             ),
-                            onTap: () {
-                              setState(() => _selectedIndex = i);
-                              Navigator.pop(ctx);
-                            },
                           );
                         },
                       ),
@@ -225,17 +233,93 @@ class _HubShellState extends State<HubShell> {
           : page,
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: _selectedIndex < 5 ? _selectedIndex : 0,
-              onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-              destinations: [
-                NavigationDestination(icon: Icon(modules[0].icon), label: modules[0].label),
-                NavigationDestination(icon: Icon(modules[1].icon), label: modules[1].label),
-                NavigationDestination(icon: Icon(modules[2].icon), label: modules[2].label),
-                NavigationDestination(icon: Icon(modules[3].icon), label: modules[3].label),
-                NavigationDestination(icon: Icon(modules[4].icon), label: modules[4].label),
-              ],
+          : _CurvyFloatingNavBar(
+              items: modules.take(5).toList(),
+              selectedIndex: _selectedIndex < 5 ? _selectedIndex : -1,
+              onSelect: (i) => setState(() => _selectedIndex = i),
             ),
+    );
+  }
+}
+
+/// Curvy floating pill bottom navigation bar matching modern finance app aesthetics.
+class _CurvyFloatingNavBar extends StatelessWidget {
+  const _CurvyFloatingNavBar({
+    required this.items,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
+
+  final List<({IconData icon, String label})> items;
+  final int selectedIndex;
+  final void Function(int) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: Container(
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            color: p.navBarBg.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(34),
+            border: Border.all(color: p.divider, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: p.isLight ? 0.10 : 0.42),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            children: List.generate(items.length, (i) {
+              final it = items[i];
+              final active = i == selectedIndex;
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(28),
+                  onTap: () => onSelect(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(
+                      color: active ? p.tealAccent.withValues(alpha: 0.16) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          it.icon,
+                          size: 21,
+                          color: active ? p.tealAccent : p.textMuted,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          it.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                            color: active ? p.tealAccent : p.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
     );
   }
 }

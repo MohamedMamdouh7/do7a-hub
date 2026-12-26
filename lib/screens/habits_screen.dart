@@ -1,281 +1,229 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
 import '../core/theme/app_theme.dart';
-import '../core/utils/money.dart';
 import '../widgets/common.dart';
 
+/// Read-only Habits dashboard powered strictly by `habits360_summary.json`
+/// synced from Habits360 via `Do7aHubSync/` (0 KB offline).
 class HabitsScreen extends StatelessWidget {
-  const HabitsScreen({super.key, required this.store, required this.onOpenMenu});
+  const HabitsScreen({
+    super.key,
+    required this.store,
+    required this.onOpenMenu,
+    required this.onOpenSettings,
+  });
+
   final HubStore store;
   final VoidCallback onOpenMenu;
-
-  Future<void> _showAddHabit(BuildContext context) async {
-    final ctrl = TextEditingController();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.palette.cardBg,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              store.tr('عادة جديدة', 'New Habit'),
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.palette.textPrimary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              decoration: InputDecoration(labelText: store.tr('اسم العادة', 'Habit name')),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () {
-                if (ctrl.text.trim().isEmpty) return;
-                store.addHabit(title: ctrl.text);
-                Navigator.pop(ctx);
-              },
-              child: Text(store.tr('إضافة العادة', 'Add Habit')),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showAddWorkout(BuildContext context) async {
-    final titleCtrl = TextEditingController();
-    final minsCtrl = TextEditingController(text: '40');
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.palette.cardBg,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              store.tr('تسجيل تمرين', 'Log Workout'),
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.palette.textPrimary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: titleCtrl,
-              autofocus: true,
-              decoration: InputDecoration(labelText: store.tr('نوع التمرين', 'Workout title')),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: minsCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: store.tr('المدة (دقيقة)', 'Duration (min)')),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isEmpty) return;
-                store.addWorkout(
-                  title: titleCtrl.text,
-                  durationMinutes: int.tryParse(minsCtrl.text) ?? 30,
-                );
-                Navigator.pop(ctx);
-              },
-              child: Text(store.tr('حفظ التمرين', 'Save Workout')),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final today = DateUtil.todayISO();
-    final last7 = List.generate(7, (i) => DateUtil.addDaysISO(today, -(6 - i)));
+    final hab = store.habits360Summary;
+
+    Future<void> syncNow() async {
+      final res = await store.syncFromSafFolder();
+      if (!context.mounted) return;
+      final msg = !store.safFolderLinked
+          ? store.tr('اختر مجلد Do7aHubSync من الإعدادات أولاً', 'Pick Do7aHubSync folder in Settings first')
+          : store.tr(
+              'تم الفحص • محدث: ${res.updated} • بدون تغيير: ${res.unchanged}',
+              'Synced • updated: ${res.updated} • unchanged: ${res.unchanged}',
+            );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(onPressed: onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('العادات والصحة', 'Habits & Health')),
+        title: Text(store.tr('العادات (عرض فقط)', 'Habits (Read-Only)')),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+        ),
         actions: [
           IconButton(
-            onPressed: () => _showAddWorkout(context),
-            tooltip: store.tr('تسجيل تمرين', 'Log Workout'),
-            icon: const Icon(Icons.fitness_center_rounded),
+            tooltip: store.tr('مزامنة الآن', 'Sync Now'),
+            onPressed: syncNow,
+            icon: const Icon(Icons.sync_rounded),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddHabit(context),
-        icon: const Icon(Icons.add_rounded),
-        label: Text(store.tr('عادة', 'Habit')),
-      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
         children: [
-          SectionHeader(title: store.tr('متابعة العادات (آخر 7 أيام)', 'Habits Tracker (Last 7 Days)')),
-          if (store.habits.isEmpty)
+          if (hab == null) ...[
             EmptyStateCard(
               icon: Icons.track_changes_rounded,
-              title: store.tr('لا توجد عادات بعد', 'No habits yet'),
-              subtitle: store.tr('أضف عاداتك اليومية وتابع الاستمرارية مع خيار التجميد (Skip/Freeze).',
-                  'Add daily habits and track streaks with Skip/Freeze support.'),
-            )
-          else
-            ...store.habits.map((h) {
-              final todayLog = store.habitLogFor(h.id, today);
-              final isDone = todayLog?.status == 'done';
-              final isSkip = todayLog?.status == 'skip';
-              final streak = store.habitStreak(h.id);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Dismissible(
-                  key: ValueKey('habit_${h.id}'),
-                  background: Container(
-                    alignment: AlignmentDirectional.centerStart,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: p.tealAccent.withValues(alpha: 0.25),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(Icons.check_circle_rounded, color: p.tealAccent, size: 28),
-                  ),
-                  secondaryBackground: Container(
-                    alignment: AlignmentDirectional.centerEnd,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: p.warning.withValues(alpha: 0.25),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Icon(Icons.ac_unit_rounded, color: p.warning, size: 28),
-                  ),
-                  confirmDismiss: (direction) async {
-                    if (direction == DismissDirection.startToEnd) {
-                      await store.setHabitStatus(h.id, today, 'done');
-                    } else {
-                      await store.setHabitStatus(h.id, today, 'skip');
-                    }
-                    return false;
-                  },
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
+              title: store.tr('بانتظار بيانات Habits360', 'Waiting for Habits360'),
+              subtitle: store.tr(
+                'هذا التاب للعرض فقط ويقرأ تلقائياً ملف habits360_summary.json من مجلد Do7aHubSync.',
+                'This tab is read-only and reads habits360_summary.json automatically from Do7aHubSync.',
+              ),
+              actionLabel: store.safFolderLinked
+                  ? store.tr('مزامنة الآن', 'Sync Now')
+                  : store.tr('إعداد مجلد المزامنة', 'Link Sync Folder'),
+              onAction: store.safFolderLinked ? syncNow : onOpenSettings,
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: TextButton.icon(
+                onPressed: store.loadSampleExternalSummaries,
+                icon: const Icon(Icons.visibility_rounded, size: 16),
+                label: Text(store.tr('معاينة ببيانات تجريبية', 'Preview with sample data')),
+              ),
+            ),
+          ] else ...[
+            // Curvy Completion Ring Hero Card
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    p.primaryAccent.withValues(alpha: 0.24),
+                    p.cardBg,
+                    p.tealAccent.withValues(alpha: 0.14),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: p.primaryAccent.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: p.primaryAccent.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.lock_outline_rounded, size: 13, color: p.primaryAccent),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Habits360 • ${hab.date}',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.primaryAccent),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          store.tr('إنجاز اليوم', 'Today\'s Completion'),
+                          style: TextStyle(fontSize: 13, color: p.textSecondary),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${hab.doneToday} / ${hab.totalHabits}',
+                          style: TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w900,
+                            color: p.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(h.title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: p.textPrimary)),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '🔥 $streak ${store.tr('يوم متتالي', 'day streak')} • ${h.category}',
-                                    style: TextStyle(fontSize: 12, color: p.textSecondary),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () => store.setHabitStatus(h.id, today, 'skip'),
-                              icon: Icon(Icons.ac_unit_rounded, color: isSkip ? p.warning : p.textMuted),
-                              tooltip: store.tr('تجميد اليوم', 'Freeze/Skip'),
-                            ),
+                            Icon(Icons.local_fire_department_rounded, color: Colors.orangeAccent, size: 18),
                             const SizedBox(width: 4),
-                            IconButton.filled(
-                              onPressed: () => store.setHabitStatus(h.id, today, 'done'),
-                              style: IconButton.styleFrom(
-                                backgroundColor: isDone ? p.tealAccent : p.cardElevated,
-                                foregroundColor: isDone ? const Color(0xFF04261F) : p.textSecondary,
-                              ),
-                              icon: const Icon(Icons.check_rounded),
+                            Text(
+                              '${store.tr('أعلى سلسلة', 'Best streak')}: ${hab.bestStreak} ${store.tr('يوم', 'days')}',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.textSecondary),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: last7.map((d) {
-                            final log = store.habitLogFor(h.id, d);
-                            final bg = log?.status == 'done'
-                                ? p.tealAccent
-                                : log?.status == 'skip'
-                                    ? p.warning
-                                    : p.cardElevated;
-                            return Expanded(
-                              child: GestureDetector(
-                                onTap: () => store.setHabitStatus(h.id, d, 'done'),
-                                child: Column(
-                                  children: [
-                                    Container(
-                                      width: 24,
-                                      height: 24,
-                                      decoration: BoxDecoration(
-                                        color: bg,
-                                        borderRadius: BorderRadius.circular(7),
-                                        border: d == today ? Border.all(color: Colors.white.withValues(alpha: 0.7), width: 1.5) : null,
-                                      ),
-                                      child: log?.status == 'done'
-                                          ? const Icon(Icons.check_rounded, size: 14, color: Color(0xFF04261F))
-                                          : log?.status == 'skip'
-                                              ? const Icon(Icons.ac_unit_rounded, size: 12, color: Colors.black87)
-                                              : null,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      DateUtil.shortWeekday(d, store.isAr),
-                                      style: TextStyle(fontSize: 9, color: p.textMuted),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  ProgressRing(
+                    progress: (hab.completionPct / 100.0).clamp(0.0, 1.0),
+                    size: 98,
+                    strokeWidth: 9,
+                    color: p.tealAccent,
+                    child: Text(
+                      '${hab.completionPct}%',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: p.textPrimary,
                       ),
                     ),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: MetricTile(
+                    label: store.tr('مكتمل اليوم', 'Done Today'),
+                    value: '${hab.doneToday}',
+                    icon: Icons.check_circle_rounded,
+                    accent: p.tealAccent,
+                  ),
                 ),
-              );
-            }),
-
-          const SizedBox(height: 18),
-          SectionHeader(title: store.tr('سجل التمارين', 'Workout Log')),
-          if (store.workouts.isEmpty)
+                const SizedBox(width: 10),
+                Expanded(
+                  child: MetricTile(
+                    label: store.tr('تجميد / تخطي', 'Freeze / Skip'),
+                    value: '${hab.skippedToday}',
+                    icon: Icons.ac_unit_rounded,
+                    accent: p.warning,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: MetricTile(
+                    label: store.tr('إجمالي العادات', 'Total Habits'),
+                    value: '${hab.totalHabits}',
+                    icon: Icons.format_list_bulleted_rounded,
+                    accent: p.primaryAccent,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: MetricTile(
+                    label: store.tr('أعلى Streak', 'Best Streak'),
+                    value: '${hab.bestStreak}d',
+                    icon: Icons.local_fire_department_rounded,
+                    accent: Colors.orangeAccent,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  store.tr('لم تسجل تمارين بعد.', 'No workouts logged yet.'),
-                  style: TextStyle(color: p.textSecondary),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: p.divider),
+              ),
+              child: ListTile(
+                leading: Icon(Icons.verified_outlined, color: p.primaryAccent),
+                title: Text(
+                  store.tr('مصدر البيانات: habits360_summary.json', 'Source: habits360_summary.json'),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.textPrimary),
+                ),
+                subtitle: Text(
+                  'Hash: ${hab.hash.substring(0, 12)} • ${hab.updatedAt.length >= 16 ? hab.updatedAt.substring(0, 16).replaceAll('T', ' ') : hab.updatedAt}',
+                  style: TextStyle(fontSize: 11, color: p.textMuted),
                 ),
               ),
-            )
-          else
-            ...store.workouts.map((w) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: p.primaryAccent.withValues(alpha: 0.16),
-                        child: Icon(Icons.fitness_center_rounded, color: p.primaryAccent, size: 20),
-                      ),
-                      title: Text(w.title, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
-                      subtitle: Text('${w.date} • ${w.durationMinutes} min', style: TextStyle(color: p.textSecondary, fontSize: 12)),
-                    ),
-                  ),
-                )),
+            ),
+          ],
         ],
       ),
     );

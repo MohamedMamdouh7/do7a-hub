@@ -108,8 +108,83 @@ class _LearningScreenState extends State<LearningScreen> {
         label: Text(store.tr('مادة', 'Subject')),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
         children: [
+          // English Readings from CardMemo (`cardmemo_summary.json`)
+          () {
+            final cm = store.cardMemoSummary;
+            return Container(
+              margin: const EdgeInsets.only(bottom: 18),
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    p.warning.withValues(alpha: 0.20),
+                    p.cardBg,
+                    p.primaryAccent.withValues(alpha: 0.12),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: p.warning.withValues(alpha: 0.35)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.menu_book_rounded, color: p.warning, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          store.tr('قراءات الإنجليزي (CardMemo)', 'English Readings (CardMemo)'),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary),
+                        ),
+                      ),
+                      if (cm != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: p.warning.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            cm.date,
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: p.warning),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (cm == null)
+                    Text(
+                      store.tr(
+                        'بانتظار cardmemo_summary.json من مجلد Do7aHubSync لعرض إحصائيات الكلمات والفيديوهات والقواعد.',
+                        'Waiting for cardmemo_summary.json from Do7aHubSync for daily words, videos, and grammar stats.',
+                      ),
+                      style: TextStyle(fontSize: 12, color: p.textSecondary),
+                    )
+                  else ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _MiniStat(label: store.tr('كلمات', 'Words'), value: '${cm.wordsToday}', color: p.tealAccent),
+                        _MiniStat(label: store.tr('فيديو', 'Videos'), value: '${cm.videosToday}', color: p.primaryAccent),
+                        _MiniStat(label: store.tr('قواعد', 'Grammar'), value: '${cm.grammarToday}', color: p.warning),
+                        _MiniStat(label: store.tr('وقت', 'Time'), value: '${cm.reviewMinutesToday}m', color: p.textPrimary),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      store.tr('إجمالي الأسبوع: ${cm.weeklyTotalItems} عنصر', 'Weekly total: ${cm.weeklyTotalItems} items'),
+                      style: TextStyle(fontSize: 11, color: p.textSecondary, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }(),
           SectionHeader(
             title: '${store.tr('مراجعة البطاقات (SM-2)', 'Flashcards Review (SM-2)')} (${dueCards.length})',
             trailing: IconButton(icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _showAddCard),
@@ -1161,10 +1236,39 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'Do7a Hub v1.3.0+4 • Android & Web Ready',
+              'Do7a Hub v1.4.0+5 • Android & Web Ready',
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value, required this.color});
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: color,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(fontSize: 11, color: p.textSecondary)),
         ],
       ),
     );

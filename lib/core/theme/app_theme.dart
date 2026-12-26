@@ -280,13 +280,16 @@ ThemeData buildAppTheme(AppThemeMode mode) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
     ),
     cardTheme: CardThemeData(
       color: p.cardBg,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: p.divider, width: 1),
       ),
     ),
@@ -294,25 +297,25 @@ ThemeData buildAppTheme(AppThemeMode mode) {
       filled: true,
       fillColor: p.cardElevated,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(color: p.divider),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(color: p.divider),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide(color: p.tealAccent, width: 1.5),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       labelStyle: TextStyle(color: p.textSecondary),
       hintStyle: TextStyle(color: p.textMuted),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: p.tealAccent,
       foregroundColor: p.isLight ? Colors.white : const Color(0xFF04261F),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
     ),
     bottomNavigationBarTheme: BottomNavigationBarThemeData(
       backgroundColor: p.navBarBg,
