@@ -139,7 +139,14 @@ class _HubShellState extends State<HubShell> {
 
     final wide = MediaQuery.of(context).size.width >= 900;
 
-    return Scaffold(
+    return PopScope(
+      canPop: _selectedIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedIndex != 0) {
+          setState(() => _selectedIndex = 0);
+        }
+      },
+      child: Scaffold(
       key: _scaffoldKey,
       extendBody: !wide,
       floatingActionButton: _selectedIndex == 0
@@ -238,6 +245,7 @@ class _HubShellState extends State<HubShell> {
               selectedIndex: _selectedIndex < 5 ? _selectedIndex : -1,
               onSelect: (i) => setState(() => _selectedIndex = i),
             ),
+      ),
     );
   }
 }

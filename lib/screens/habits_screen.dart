@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/curved_tab_header.dart';
 
 /// Read-only Habits dashboard powered strictly by `habits360_summary.json`
 /// synced from Habits360 via `Do7aHubSync/` (0 KB offline).
@@ -35,23 +36,25 @@ class HabitsScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('العادات (عرض فقط)', 'Habits (Read-Only)')),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-        ),
-        actions: [
-          IconButton(
-            tooltip: store.tr('مزامنة الآن', 'Sync Now'),
-            onPressed: syncNow,
-            icon: const Icon(Icons.sync_rounded),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+      body: Column(
         children: [
+          CurvedTabHeader(
+            title: store.tr('العادات', 'Habits'),
+            subtitle: store.tr('عرض فقط • إحصائيات Habits360 اليومية', 'Read-only • synced from Habits360'),
+            onOpenMenu: onOpenMenu,
+            actions: [
+              IconButton(
+                tooltip: store.tr('مزامنة الآن', 'Sync Now'),
+                onPressed: syncNow,
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: const Icon(Icons.sync_rounded),
+              ),
+            ],
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              children: [
           if (hab == null) ...[
             EmptyStateCard(
               icon: Icons.track_changes_rounded,
@@ -224,6 +227,9 @@ class HabitsScreen extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      ),
+          ),
         ],
       ),
     );

@@ -3,6 +3,7 @@ import '../core/data/hub_store.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/money.dart';
 import '../widgets/common.dart';
+import '../widgets/curved_tab_header.dart';
 
 /// Read-only Finance dashboard powered strictly by `my_finance_summary.json`
 /// synced from My Finance via `Do7aHubSync/` (0 KB offline).
@@ -39,28 +40,31 @@ class FinanceScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('المالية (عرض فقط)', 'Finance (Read-Only)')),
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-        ),
-        actions: [
-          IconButton(
-            tooltip: store.tr('مزامنة الآن', 'Sync Now'),
-            onPressed: syncNow,
-            icon: const Icon(Icons.sync_rounded),
-          ),
-          IconButton(
-            tooltip: store.tr('وضع الخصوصية', 'Privacy Mode'),
-            onPressed: store.togglePrivacy,
-            icon: Icon(store.privacyMode ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+      body: Column(
         children: [
+          CurvedTabHeader(
+            title: store.tr('المالية', 'Finance'),
+            subtitle: store.tr('عرض فقط • بيانات My Finance الموحدة', 'Read-only • synced from My Finance'),
+            onOpenMenu: onOpenMenu,
+            actions: [
+              IconButton(
+                tooltip: store.tr('مزامنة الآن', 'Sync Now'),
+                onPressed: syncNow,
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: const Icon(Icons.sync_rounded),
+              ),
+              IconButton(
+                tooltip: store.tr('وضع الخصوصية', 'Privacy Mode'),
+                onPressed: store.togglePrivacy,
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: Icon(store.privacyMode ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+              ),
+            ],
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              children: [
           if (fin == null) ...[
             EmptyStateCard(
               icon: Icons.account_balance_wallet_rounded,
@@ -227,6 +231,9 @@ class FinanceScreen extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      ),
+          ),
         ],
       ),
     );

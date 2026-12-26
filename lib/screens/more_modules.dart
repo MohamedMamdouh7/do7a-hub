@@ -4,6 +4,7 @@ import '../core/data/hub_store.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/money.dart';
 import '../widgets/common.dart';
+import '../widgets/curved_tab_header.dart';
 
 // ---------------------------------------------------------------------------
 // 5. Learning Hub (Subjects, Study Sessions, SM-2 Flashcards)
@@ -91,25 +92,30 @@ class _LearningScreenState extends State<LearningScreen> {
     final dueCards = store.flashcards.where((c) => c.nextReviewDate.compareTo(today) <= 0).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: widget.onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('التعلم والبطاقات', 'Learning Hub')),
-        actions: [
-          IconButton(
-            tooltip: store.tr('بطاقة جديدة', 'New Flashcard'),
-            onPressed: _showAddCard,
-            icon: const Icon(Icons.style_outlined),
-          ),
-        ],
-      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddSubject,
         icon: const Icon(Icons.add_rounded),
         label: Text(store.tr('مادة', 'Subject')),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+      body: Column(
         children: [
+          CurvedTabHeader(
+            title: store.tr('التعلم', 'Learning'),
+            subtitle: store.tr('المسارات، البطاقات وقراءات الإنجليزي', 'Tracks, SM-2 cards & English readings'),
+            onOpenMenu: widget.onOpenMenu,
+            actions: [
+              IconButton(
+                tooltip: store.tr('بطاقة جديدة', 'New Flashcard'),
+                onPressed: _showAddCard,
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: const Icon(Icons.style_outlined),
+              ),
+            ],
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              children: [
           // English Readings from CardMemo (`cardmemo_summary.json`)
           () {
             final cm = store.cardMemoSummary;
@@ -331,6 +337,9 @@ class _LearningScreenState extends State<LearningScreen> {
             }),
         ],
       ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -399,18 +408,22 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
         .toList();
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: widget.onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('خزنة المعرفة', 'Knowledge Vault')),
-      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddNote,
         icon: const Icon(Icons.note_add_rounded),
         label: Text(store.tr('ملاحظة', 'Note')),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+      body: Column(
         children: [
+          CurvedTabHeader(
+            title: store.tr('المعرفة', 'Notes'),
+            subtitle: store.tr('الملاحظات، المراجع والأفكار المثبتة', 'Vault, references & pinned ideas'),
+            onOpenMenu: widget.onOpenMenu,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              children: [
           TextField(
             onChanged: (v) => setState(() => _query = v),
             decoration: InputDecoration(
@@ -471,6 +484,9 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
                 )),
         ],
       ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -489,13 +505,17 @@ class HomeMgmtScreen extends StatelessWidget {
     final today = DateUtil.todayISO();
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('إدارة المنزل', 'Home Management')),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+      body: Column(
         children: [
+          CurvedTabHeader(
+            title: store.tr('المنزل', 'Home'),
+            subtitle: store.tr('النباتات، المشتريات والصيانة الدورية', 'Plants, shopping & maintenance'),
+            onOpenMenu: onOpenMenu,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              children: [
           SectionHeader(
             title: store.tr('النباتات والري', 'Plants & Watering'),
             trailing: IconButton(
@@ -658,6 +678,9 @@ class HomeMgmtScreen extends StatelessWidget {
               )),
         ],
       ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -686,10 +709,6 @@ class CalendarScreen extends StatelessWidget {
     items.sort((a, b) => a.date.compareTo(b.date));
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('التقويم الموحد', 'Integrated Calendar')),
-      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           final titleCtrl = TextEditingController();
@@ -724,9 +743,17 @@ class CalendarScreen extends StatelessWidget {
         icon: const Icon(Icons.add_rounded),
         label: Text(store.tr('موعد', 'Event')),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-        children: items.isEmpty
+      body: Column(
+        children: [
+          CurvedTabHeader(
+            title: store.tr('التقويم', 'Calendar'),
+            subtitle: store.tr('المواعيد، المهام والفواتير القادمة', 'Events, tasks & upcoming bills'),
+            onOpenMenu: onOpenMenu,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              children: items.isEmpty
             ? [
                 EmptyStateCard(
                   icon: Icons.calendar_month_rounded,
@@ -753,6 +780,9 @@ class CalendarScreen extends StatelessWidget {
                     ),
                   ),
                 )).toList(),
+      ),
+          ),
+        ],
       ),
     );
   }
@@ -908,13 +938,17 @@ class SettingsScreen extends StatelessWidget {
     final p = context.palette;
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('الإعدادات', 'Settings')),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+      body: Column(
         children: [
+          CurvedTabHeader(
+            title: store.tr('المزيد والإعدادات', 'More'),
+            subtitle: store.tr('الأدوات، الربط، النسخ الاحتياطي والأمان', 'Tools, sync, backups & security'),
+            onOpenMenu: onOpenMenu,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              children: [
           SectionHeader(title: store.tr('المظهر والثيمات (مستوحى من Habit360)', 'Appearance (Habit360 5 Themes)')),
           Card(
             child: Padding(
@@ -1236,9 +1270,12 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'Do7a Hub v1.4.0+5 • Android & Web Ready',
+              'Do7a Hub v1.5.0+6 • Android & Web Ready',
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
+          ),
+        ],
+      ),
           ),
         ],
       ),

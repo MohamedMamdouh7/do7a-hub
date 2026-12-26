@@ -38,26 +38,41 @@ class HomeScreen extends StatelessWidget {
       isAr: isAr,
     );
 
-    final finance = FinanceEngine.computeMonthSummary(
+    final localFinance = FinanceEngine.computeMonthSummary(
       month,
       store.transactions,
       store.recurringRules,
       store.recurringOverrides,
     );
 
-    final todayTasks = store.tasks.where((t) => !t.completed && (t.dueDate.isEmpty || t.dueDate.compareTo(today) <= 0)).toList();
+    // Prefer connected sibling apps' synced summary values when available.
+    final extFin = store.myFinanceSummary;
+    final extHab = store.habits360Summary;
+    final extCm = store.cardMemoSummary;
+
+    final netMinor = extFin?.netBalanceMinor ?? localFinance.netBalanceMinor;
+    final netCurrency = extFin?.currency ?? store.currency;
+    final habitsValue = extHab != null
+        ? '${extHab.doneToday}/${extHab.totalHabits} (${extHab.completionPct}%)'
+        : '${store.habits.length}';
+    final displayStreak = extHab?.bestStreak ?? stats.streakDays;
+    final displayTodayPct = extHab?.completionPct ?? stats.todayScorePct;
+
+    final todayTasks = store.tasks
+        .where((t) => !t.completed && (t.dueDate.isEmpty || t.dueDate.compareTo(today) <= 0))
+        .toList();
     final dueCards = store.flashcards.where((c) => c.nextReviewDate.compareTo(today) <= 0).length;
     final pinnedNotes = store.notes.where((n) => n.pinnedToDashboard).take(2).toList();
 
     final hour = DateTime.now().hour;
     final greeting = isAr
-        ? (hour < 12 ? 'صباح الخير' : hour < 18 ? 'مساء الخير' : 'مساء الهدوء')
-        : (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
+        ? (hour < 12 ? 'صباح الخير يا محمد' : hour < 18 ? 'مساء الخير يا محمد' : 'مساء الهدوء يا محمد')
+        : (hour < 12 ? 'Good morning, Mohamed' : hour < 18 ? 'Good afternoon, Mohamed' : 'Good evening, Mohamed');
 
     final maxScore = stats.weeklySeries.fold<int>(1, (m, e) => e.score > m ? e.score : m);
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 100),
+      padding: const EdgeInsets.only(bottom: 115),
       children: [
         StarryNightHeader(
           padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + 12, 18, 22),
@@ -72,10 +87,10 @@ class HomeScreen extends StatelessWidget {
                     style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.10)),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
+                  const Expanded(
                     child: Text(
                       'Do7a Hub',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                         fontSize: 18,
@@ -122,7 +137,7 @@ class HomeScreen extends StatelessWidget {
                           greeting,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 26,
+                            fontSize: 24,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -134,7 +149,6 @@ class HomeScreen extends StatelessWidget {
                           style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13),
                         ),
                         const SizedBox(height: 14),
-                        // Level / XP bar
                         Row(
                           children: [
                             Container(
@@ -166,7 +180,7 @@ class HomeScreen extends StatelessWidget {
                                   const Icon(Icons.local_fire_department_rounded, size: 13, color: Colors.orangeAccent),
                                   const SizedBox(width: 3),
                                   Text(
-                                    '${stats.streakDays}d',
+                                    '${displayStreak}d',
                                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11),
                                   ),
                                 ],
@@ -187,9 +201,9 @@ class HomeScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 14),
                   ProgressRing(
-                    progress: stats.todayScorePct / 100.0,
+                    progress: displayTodayPct / 100.0,
                     size: 76,
                     strokeWidth: 7,
                     color: p.tealAccent,
@@ -197,7 +211,7 @@ class HomeScreen extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${stats.todayScorePct}%',
+                          '$displayTodayPct%',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
                         ),
                         Text(
@@ -217,51 +231,30 @@ class HomeScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (store.isEmptyData) ...[
-                EmptyStateCard(
-                  icon: Icons.rocket_launch_rounded,
-                  title: store.tr('مرحباً بك في Do7a Hub', 'Welcome to Do7a Hub'),
-                  subtitle: store.tr(
-                    'مساحة عملك الشخصية المحلية بالكامل. ابدأ بإضافة بياناتك أو حمّل بيانات تجريبية لاستكشاف جميع الأقسام التسعة.',
-                    'Your local-first personal life OS. Start adding your data or load sample data to explore all 9 modules.',
-                  ),
-                  actionLabel: store.tr('تحميل بيانات تجريبية', 'Load Sample Data'),
-                  onAction: store.loadSampleData,
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              // Connected Apps Hub (Golden Hybrid v1 read-only cached summaries)
-              ConnectedAppsSection(
-                store: store,
-                onOpenSettings: () => onNavigateIndex(8),
-              ),
-              const SizedBox(height: 18),
-
-              // Quick Metrics 2x2
+              // Quick Metrics 2x2 (powered live by My Finance, Habits360, CardMemo & Tasks)
               Row(
                 children: [
                   Expanded(
                     child: MetricTile(
                       label: store.tr('صافي الشهر', 'Monthly Net'),
                       value: Money.formatMinor(
-                        finance.netBalanceMinor,
-                        currency: store.currency,
+                        netMinor,
+                        currency: netCurrency,
                         privacyHidden: store.privacyMode,
                       ),
                       icon: Icons.account_balance_wallet_rounded,
-                      accent: finance.netBalanceMinor >= 0 ? p.tealAccent : p.danger,
+                      accent: netMinor >= 0 ? p.tealAccent : p.danger,
                       onTap: () => onNavigateIndex(3),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: MetricTile(
-                      label: store.tr('مهام اليوم', 'Today Tasks'),
-                      value: '${todayTasks.length}',
-                      icon: Icons.check_circle_outline_rounded,
+                      label: store.tr('العادات اليوم', 'Today Habits'),
+                      value: habitsValue,
+                      icon: Icons.track_changes_rounded,
                       accent: p.primaryAccent,
-                      onTap: () => onNavigateIndex(1),
+                      onTap: () => onNavigateIndex(2),
                     ),
                   ),
                 ],
@@ -271,8 +264,10 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: MetricTile(
-                      label: store.tr('بطاقات المراجعة', 'Due Flashcards'),
-                      value: '$dueCards',
+                      label: extCm != null
+                          ? store.tr('كلمات اليوم', 'Words Today')
+                          : store.tr('بطاقات المراجعة', 'Due Flashcards'),
+                      value: extCm != null ? '${extCm.wordsToday}' : '$dueCards',
                       icon: Icons.school_rounded,
                       accent: p.warning,
                       onTap: () => onNavigateIndex(4),
@@ -281,11 +276,11 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: MetricTile(
-                      label: store.tr('العادات النشطة', 'Active Habits'),
-                      value: '${store.habits.length}',
-                      icon: Icons.track_changes_rounded,
+                      label: store.tr('مهام اليوم', 'Today Tasks'),
+                      value: '${todayTasks.length}',
+                      icon: Icons.check_circle_outline_rounded,
                       accent: p.tealAccent,
-                      onTap: () => onNavigateIndex(2),
+                      onTap: () => onNavigateIndex(1),
                     ),
                   ),
                 ],
@@ -376,56 +371,6 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
 
-              if (store.habits.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                SectionHeader(
-                  title: store.tr('عادات اليوم', 'Today\'s Habits'),
-                  trailing: TextButton(
-                    onPressed: () => onNavigateIndex(2),
-                    child: Text(store.tr('عرض', 'View')),
-                  ),
-                ),
-                ...store.habits.take(3).map((h) {
-                  final log = store.habitLogFor(h.id, today);
-                  final isDone = log?.status == 'done';
-                  final isSkip = log?.status == 'skip';
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Card(
-                      child: ListTile(
-                        title: Text(h.title, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
-                        subtitle: Text(
-                          '🔥 ${store.habitStreak(h.id)} ${store.tr('يوم', 'days')}',
-                          style: TextStyle(color: p.textSecondary, fontSize: 12),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              onPressed: () => store.setHabitStatus(h.id, today, 'skip'),
-                              icon: Icon(
-                                Icons.ac_unit_rounded,
-                                size: 20,
-                                color: isSkip ? p.warning : p.textMuted,
-                              ),
-                              tooltip: store.tr('تجميد/تخطي', 'Freeze/Skip'),
-                            ),
-                            IconButton.filled(
-                              onPressed: () => store.setHabitStatus(h.id, today, 'done'),
-                              style: IconButton.styleFrom(
-                                backgroundColor: isDone ? p.tealAccent : p.cardElevated,
-                                foregroundColor: isDone ? const Color(0xFF04261F) : p.textSecondary,
-                              ),
-                              icon: const Icon(Icons.check_rounded, size: 20),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ],
-
               if (pinnedNotes.isNotEmpty) ...[
                 const SizedBox(height: 18),
                 SectionHeader(title: store.tr('ملاحظات مثبتة', 'Pinned Notes')),
@@ -445,6 +390,27 @@ class HomeScreen extends StatelessWidget {
                         ),
                       ),
                     )),
+              ],
+
+              // Compact Connected Apps strip moved to the bottom as requested.
+              const SizedBox(height: 18),
+              ConnectedAppsSection(
+                store: store,
+                onOpenSettings: () => onNavigateIndex(8),
+              ),
+
+              if (store.isEmptyData && extFin == null && extHab == null) ...[
+                const SizedBox(height: 18),
+                EmptyStateCard(
+                  icon: Icons.rocket_launch_rounded,
+                  title: store.tr('ابدأ استكشاف Do7a Hub', 'Explore Do7a Hub'),
+                  subtitle: store.tr(
+                    'حمّل بيانات تجريبية أو اربط مجلد Do7aHubSync من الإعدادات.',
+                    'Load sample data or link Do7aHubSync from Settings.',
+                  ),
+                  actionLabel: store.tr('تحميل بيانات تجريبية', 'Load Sample Data'),
+                  onAction: store.loadSampleData,
+                ),
               ],
             ],
           ),

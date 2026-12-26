@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/curved_tab_header.dart';
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key, required this.store, required this.onOpenMenu});
@@ -159,28 +160,33 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(onPressed: widget.onOpenMenu, icon: const Icon(Icons.menu_rounded)),
-        title: Text(store.tr('المهام والأهداف', 'Tasks & Goals')),
-        bottom: TabBar(
-          controller: _tabs,
-          indicatorColor: p.tealAccent,
-          labelColor: p.tealAccent,
-          unselectedLabelColor: p.textSecondary,
-          tabs: [
-            Tab(text: store.tr('المهام', 'Tasks')),
-            Tab(text: store.tr('الأهداف', 'Goals')),
-          ],
-        ),
-      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _tabs.index == 0 ? _showAddTask() : _showAddGoal(),
         icon: const Icon(Icons.add_rounded),
         label: Text(store.tr('إضافة', 'Add')),
       ),
-      body: TabBarView(
-        controller: _tabs,
+      body: Column(
         children: [
+          CurvedTabHeader(
+            title: store.tr('المهام والأهداف', 'Tasks & Goals'),
+            subtitle: store.tr('تنظيم يومك ومتابعة أهدافك', 'Organize your day & track goals'),
+            onOpenMenu: widget.onOpenMenu,
+            bottom: TabBar(
+              controller: _tabs,
+              indicatorColor: Colors.white,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white70,
+              dividerColor: Colors.transparent,
+              tabs: [
+                Tab(text: store.tr('المهام', 'Tasks')),
+                Tab(text: store.tr('الأهداف', 'Goals')),
+              ],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabs,
+              children: [
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
             children: [
@@ -307,6 +313,9 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                       ),
                     )),
             ],
+          ),
+        ],
+      ),
           ),
         ],
       ),
