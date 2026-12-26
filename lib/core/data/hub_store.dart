@@ -1,0 +1,1198 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+import '../models/models.dart';
+import '../theme/app_theme.dart';
+import '../utils/money.dart';
+
+class HubStore extends ChangeNotifier {
+  static const _storageKey = 'do7a_hub_state_v1';
+  static const _uuid = Uuid();
+
+  bool _loaded = false;
+  bool get loaded => _loaded;
+
+  // Settings
+  AppThemeMode themeMode = AppThemeMode.darkBlue;
+  bool isAr = true;
+  String currency = 'EGP';
+  bool privacyMode = false;
+  int focusMinutes = 25;
+  String deviceId = 'android-local';
+  String? lastBackupAt;
+
+  // Collections (including tombstoned records for sync compatibility)
+  List<TaskRecord> _tasks = [];
+  List<GoalRecord> _goals = [];
+  List<HabitRecord> _habits = [];
+  List<HabitLogRecord> _habitLogs = [];
+  List<WorkoutRecord> _workouts = [];
+  List<SubjectRecord> _subjects = [];
+  List<StudySessionRecord> _studySessions = [];
+  List<FlashcardRecord> _flashcards = [];
+  List<TransactionRecord> _transactions = [];
+  List<RecurringFinanceRuleRecord> _recurringRules = [];
+  List<RecurringOverrideRecord> _recurringOverrides = [];
+  List<BillRecord> _bills = [];
+  List<SavingsGoalRecord> _savingsGoals = [];
+  List<NoteRecord> _notes = [];
+  List<PlantRecord> _plants = [];
+  List<MaintenanceRecord> _maintenance = [];
+  List<ShoppingItemRecord> _shoppingItems = [];
+  List<CalendarEventRecord> _events = [];
+  List<SyncOperation> syncOps = [];
+
+  // Active (non-deleted) getters
+  List<TaskRecord> get tasks => _tasks.where((e) => e.deletedAt == null).toList();
+  List<GoalRecord> get goals => _goals.where((e) => e.deletedAt == null).toList();
+  List<HabitRecord> get habits => _habits.where((e) => e.deletedAt == null).toList();
+  List<HabitLogRecord> get habitLogs => _habitLogs.where((e) => e.deletedAt == null).toList();
+  List<WorkoutRecord> get workouts => _workouts.where((e) => e.deletedAt == null).toList();
+  List<SubjectRecord> get subjects => _subjects.where((e) => e.deletedAt == null).toList();
+  List<StudySessionRecord> get studySessions => _studySessions.where((e) => e.deletedAt == null).toList();
+  List<FlashcardRecord> get flashcards => _flashcards.where((e) => e.deletedAt == null).toList();
+  List<TransactionRecord> get transactions => _transactions.where((e) => e.deletedAt == null).toList();
+  List<RecurringFinanceRuleRecord> get recurringRules => _recurringRules.where((e) => e.deletedAt == null).toList();
+  List<RecurringOverrideRecord> get recurringOverrides =>
+      _recurringOverrides.where((e) => e.deletedAt == null).toList();
+  List<BillRecord> get bills => _bills.where((e) => e.deletedAt == null).toList();
+  List<SavingsGoalRecord> get savingsGoals => _savingsGoals.where((e) => e.deletedAt == null).toList();
+  List<NoteRecord> get notes => _notes.where((e) => e.deletedAt == null).toList();
+  List<PlantRecord> get plants => _plants.where((e) => e.deletedAt == null).toList();
+  List<MaintenanceRecord> get maintenance => _maintenance.where((e) => e.deletedAt == null).toList();
+  List<ShoppingItemRecord> get shoppingItems => _shoppingItems.where((e) => e.deletedAt == null).toList();
+  List<CalendarEventRecord> get events => _events.where((e) => e.deletedAt == null).toList();
+
+  bool get isEmptyData =>
+      tasks.isEmpty && habits.isEmpty && transactions.isEmpty && subjects.isEmpty && notes.isEmpty;
+
+  String tr(String ar, String en) => isAr ? ar : en;
+
+  String _now() => DateTime.now().toIso8601String();
+
+  void _logOp(String table, String recordId, String action, int version) {
+    syncOps.add(SyncOperation(
+      opId: _uuid.v4(),
+      table: table,
+      recordId: recordId,
+      action: action,
+      version: version,
+      deviceId: deviceId,
+      timestamp: _now(),
+    ));
+    if (syncOps.length > 500) {
+      syncOps = syncOps.sublist(syncOps.length - 500);
+    }
+  }
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_storageKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        _applyJson(jsonDecode(raw) as Map<String, dynamic>);
+      } catch (_) {
+        deviceId = _uuid.v4().substring(0, 8);
+      }
+    } else {
+      deviceId = _uuid.v4().substring(0, 8);
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _persist() async {
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_storageKey, jsonEncode(toBackupJson()));
+  }
+
+  Map<String, dynamic> toBackupJson() => {
+        'schemaVersion': 1,
+        'app': 'do7a_hub',
+        'exportedAt': _now(),
+        'deviceId': deviceId,
+        'settings': {
+          'themeMode': themeMode.name,
+          'isAr': isAr,
+          'currency': currency,
+          'privacyMode': privacyMode,
+          'focusMinutes': focusMinutes,
+          'lastBackupAt': lastBackupAt,
+        },
+        'data': {
+          'tasks': _tasks.map((e) => e.toJson()).toList(),
+          'goals': _goals.map((e) => e.toJson()).toList(),
+          'habits': _habits.map((e) => e.toJson()).toList(),
+          'habitLogs': _habitLogs.map((e) => e.toJson()).toList(),
+          'workouts': _workouts.map((e) => e.toJson()).toList(),
+          'subjects': _subjects.map((e) => e.toJson()).toList(),
+          'studySessions': _studySessions.map((e) => e.toJson()).toList(),
+          'flashcards': _flashcards.map((e) => e.toJson()).toList(),
+          'transactions': _transactions.map((e) => e.toJson()).toList(),
+          'recurringRules': _recurringRules.map((e) => e.toJson()).toList(),
+          'recurringOverrides': _recurringOverrides.map((e) => e.toJson()).toList(),
+          'bills': _bills.map((e) => e.toJson()).toList(),
+          'savingsGoals': _savingsGoals.map((e) => e.toJson()).toList(),
+          'notes': _notes.map((e) => e.toJson()).toList(),
+          'plants': _plants.map((e) => e.toJson()).toList(),
+          'maintenance': _maintenance.map((e) => e.toJson()).toList(),
+          'shoppingItems': _shoppingItems.map((e) => e.toJson()).toList(),
+          'events': _events.map((e) => e.toJson()).toList(),
+        },
+        'syncOps': syncOps.map((e) => e.toJson()).toList(),
+      };
+
+  void _applyJson(Map<String, dynamic> map) {
+    deviceId = map['deviceId'] as String? ?? deviceId;
+    final s = map['settings'] as Map<String, dynamic>?;
+    if (s != null) {
+      themeMode = AppThemeMode.fromKey(s['themeMode'] as String?);
+      isAr = s['isAr'] as bool? ?? true;
+      currency = s['currency'] as String? ?? 'EGP';
+      privacyMode = s['privacyMode'] as bool? ?? false;
+      focusMinutes = s['focusMinutes'] as int? ?? 25;
+      lastBackupAt = s['lastBackupAt'] as String?;
+    }
+    final d = map['data'] as Map<String, dynamic>? ?? {};
+    List<T> parse<T>(String k, T Function(Map<String, dynamic>) fn) =>
+        (d[k] as List<dynamic>? ?? []).map((e) => fn(e as Map<String, dynamic>)).toList();
+
+    _tasks = parse('tasks', TaskRecord.fromJson);
+    _goals = parse('goals', GoalRecord.fromJson);
+    _habits = parse('habits', HabitRecord.fromJson);
+    _habitLogs = parse('habitLogs', HabitLogRecord.fromJson);
+    _workouts = parse('workouts', WorkoutRecord.fromJson);
+    _subjects = parse('subjects', SubjectRecord.fromJson);
+    _studySessions = parse('studySessions', StudySessionRecord.fromJson);
+    _flashcards = parse('flashcards', FlashcardRecord.fromJson);
+    _transactions = parse('transactions', TransactionRecord.fromJson);
+    _recurringRules = parse('recurringRules', RecurringFinanceRuleRecord.fromJson);
+    _recurringOverrides = parse('recurringOverrides', RecurringOverrideRecord.fromJson);
+    _bills = parse('bills', BillRecord.fromJson);
+    _savingsGoals = parse('savingsGoals', SavingsGoalRecord.fromJson);
+    _notes = parse('notes', NoteRecord.fromJson);
+    _plants = parse('plants', PlantRecord.fromJson);
+    _maintenance = parse('maintenance', MaintenanceRecord.fromJson);
+    _shoppingItems = parse('shoppingItems', ShoppingItemRecord.fromJson);
+    _events = parse('events', CalendarEventRecord.fromJson);
+    syncOps = (map['syncOps'] as List<dynamic>? ?? [])
+        .map((e) => SyncOperation.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<String> exportBackupString() async {
+    lastBackupAt = _now();
+    await _persist();
+    return const JsonEncoder.withIndent('  ').convert(toBackupJson());
+  }
+
+  Future<bool> importBackupString(String jsonStr) async {
+    try {
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      if (decoded['app'] != 'do7a_hub' || decoded['data'] is! Map) {
+        return false;
+      }
+      _applyJson(decoded);
+      await _persist();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- Settings ----
+  Future<void> setTheme(AppThemeMode mode) async {
+    themeMode = mode;
+    await _persist();
+  }
+
+  Future<void> toggleLanguage() async {
+    isAr = !isAr;
+    await _persist();
+  }
+
+  Future<void> setCurrency(String value) async {
+    currency = value;
+    await _persist();
+  }
+
+  Future<void> togglePrivacy() async {
+    privacyMode = !privacyMode;
+    await _persist();
+  }
+
+  Future<void> setFocusMinutes(int mins) async {
+    focusMinutes = mins;
+    await _persist();
+  }
+
+  // ---- Tasks ----
+  Future<void> addTask({
+    required String title,
+    String notes = '',
+    String priority = 'medium',
+    String dueDate = '',
+    String category = 'Personal',
+    String recurrence = 'none',
+  }) async {
+    final now = _now();
+    final t = TaskRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      notes: notes.trim(),
+      priority: priority,
+      dueDate: dueDate.isEmpty ? DateUtil.todayISO() : dueDate,
+      category: category,
+      recurrence: recurrence,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _tasks.insert(0, t);
+    _logOp('tasks', t.id, 'upsert', t.version);
+    await _persist();
+  }
+
+  Future<void> toggleTask(String id) async {
+    final idx = _tasks.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final old = _tasks[idx];
+    final nextDone = !old.completed;
+    final updated = old.copyWith(
+      completed: nextDone,
+      completedAt: nextDone ? _now() : null,
+      clearCompletedAt: !nextDone,
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _tasks[idx] = updated;
+    _logOp('tasks', updated.id, 'upsert', updated.version);
+    await _persist();
+  }
+
+  Future<void> deleteTask(String id) async {
+    final idx = _tasks.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final old = _tasks[idx];
+    final updated = old.copyWith(deletedAt: _now(), updatedAt: _now(), version: old.version + 1);
+    _tasks[idx] = updated;
+    _logOp('tasks', updated.id, 'delete', updated.version);
+    await _persist();
+  }
+
+  // ---- Goals ----
+  Future<void> addGoal({required String title, String category = 'Career', String targetDate = ''}) async {
+    final now = _now();
+    final g = GoalRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      category: category,
+      targetDate: targetDate,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _goals.insert(0, g);
+    _logOp('goals', g.id, 'upsert', g.version);
+    await _persist();
+  }
+
+  Future<void> updateGoalProgress(String id, int progress) async {
+    final idx = _goals.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final updated = old.copyWith(progress: progress.clamp(0, 100), updatedAt: _now(), version: old.version + 1);
+    _goals[idx] = updated;
+    _logOp('goals', updated.id, 'upsert', updated.version);
+    await _persist();
+  }
+
+  // ---- Habits & Workouts ----
+  Future<void> addHabit({required String title, String category = 'Health', int targetPerWeek = 7}) async {
+    final now = _now();
+    final h = HabitRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      category: category,
+      targetPerWeek: targetPerWeek,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _habits.add(h);
+    _logOp('habits', h.id, 'upsert', h.version);
+    await _persist();
+  }
+
+  HabitLogRecord? habitLogFor(String habitId, String date) {
+    for (final l in _habitLogs) {
+      if (l.deletedAt == null && l.habitId == habitId && l.date == date) return l;
+    }
+    return null;
+  }
+
+  Future<void> setHabitStatus(String habitId, String date, String status) async {
+    final idx = _habitLogs.indexWhere((l) => l.deletedAt == null && l.habitId == habitId && l.date == date);
+    final now = _now();
+    if (idx >= 0) {
+      final old = _habitLogs[idx];
+      if (old.status == status) {
+        // Toggle off (tombstone)
+        _habitLogs[idx] = HabitLogRecord(
+          id: old.id,
+          habitId: old.habitId,
+          date: old.date,
+          status: old.status,
+          createdAt: old.createdAt,
+          updatedAt: now,
+          deletedAt: now,
+          version: old.version + 1,
+          deviceId: deviceId,
+        );
+        _logOp('habitLogs', old.id, 'delete', old.version + 1);
+      } else {
+        _habitLogs[idx] = HabitLogRecord(
+          id: old.id,
+          habitId: old.habitId,
+          date: old.date,
+          status: status,
+          createdAt: old.createdAt,
+          updatedAt: now,
+          version: old.version + 1,
+          deviceId: deviceId,
+        );
+        _logOp('habitLogs', old.id, 'upsert', old.version + 1);
+      }
+    } else {
+      final log = HabitLogRecord(
+        id: _uuid.v4(),
+        habitId: habitId,
+        date: date,
+        status: status,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      );
+      _habitLogs.add(log);
+      _logOp('habitLogs', log.id, 'upsert', log.version);
+    }
+    await _persist();
+  }
+
+  int habitStreak(String habitId) {
+    final today = DateUtil.todayISO();
+    var streak = 0;
+    var cursor = today;
+    for (var i = 0; i < 365; i++) {
+      final log = habitLogFor(habitId, cursor);
+      if (log != null && (log.status == 'done' || log.status == 'skip')) {
+        if (log.status == 'done') streak++;
+        cursor = DateUtil.addDaysISO(cursor, -1);
+      } else if (i == 0) {
+        cursor = DateUtil.addDaysISO(cursor, -1);
+      } else {
+        break;
+      }
+    }
+    return streak;
+  }
+
+  Future<void> addWorkout({required String title, required int durationMinutes, String notes = ''}) async {
+    final now = _now();
+    final w = WorkoutRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      date: DateUtil.todayISO(),
+      durationMinutes: durationMinutes,
+      notes: notes.trim(),
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _workouts.insert(0, w);
+    _logOp('workouts', w.id, 'upsert', w.version);
+    await _persist();
+  }
+
+  // ---- Finance ----
+  Future<void> addTransaction({
+    required String type,
+    required int amountMinor,
+    required String title,
+    required String category,
+    String date = '',
+    String notes = '',
+  }) async {
+    final now = _now();
+    final tx = TransactionRecord(
+      id: _uuid.v4(),
+      type: type,
+      amountMinor: amountMinor,
+      currency: currency,
+      category: category,
+      title: title.trim(),
+      date: date.isEmpty ? DateUtil.todayISO() : date,
+      notes: notes.trim(),
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _transactions.insert(0, tx);
+    _logOp('transactions', tx.id, 'upsert', tx.version);
+    await _persist();
+  }
+
+  Future<void> addRecurringRule({
+    required String type,
+    required String title,
+    required int amountMinor,
+    required String category,
+    required String effectiveFromMonth,
+    int dayOfMonth = 1,
+  }) async {
+    final now = _now();
+    final id = _uuid.v4();
+    final r = RecurringFinanceRuleRecord(
+      id: id,
+      seriesId: id,
+      title: title.trim(),
+      type: type,
+      amountMinor: amountMinor,
+      currency: currency,
+      category: category,
+      dayOfMonth: dayOfMonth.clamp(1, 28),
+      effectiveFromMonth: effectiveFromMonth,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _recurringRules.add(r);
+    _logOp('recurringRules', r.id, 'upsert', r.version);
+    await _persist();
+  }
+
+  Future<void> toggleRecurringPaid(String seriesId, String month) async {
+    final idx = _recurringOverrides.indexWhere(
+      (o) => o.deletedAt == null && o.seriesId == seriesId && o.month == month,
+    );
+    final now = _now();
+    if (idx >= 0) {
+      final old = _recurringOverrides[idx];
+      _recurringOverrides[idx] = RecurringOverrideRecord(
+        id: old.id,
+        seriesId: old.seriesId,
+        month: old.month,
+        amountMinor: old.amountMinor,
+        title: old.title,
+        skipped: old.skipped,
+        paid: !old.paid,
+        notes: old.notes,
+        createdAt: old.createdAt,
+        updatedAt: now,
+        version: old.version + 1,
+        deviceId: deviceId,
+      );
+      _logOp('recurringOverrides', old.id, 'upsert', old.version + 1);
+    } else {
+      final ov = RecurringOverrideRecord(
+        id: _uuid.v4(),
+        seriesId: seriesId,
+        month: month,
+        paid: true,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      );
+      _recurringOverrides.add(ov);
+      _logOp('recurringOverrides', ov.id, 'upsert', ov.version);
+    }
+    await _persist();
+  }
+
+  Future<void> toggleBillPaid(String id) async {
+    final idx = _bills.indexWhere((b) => b.id == id);
+    if (idx < 0) return;
+    final old = _bills[idx];
+    final nextPaid = !old.paid;
+    _bills[idx] = old.copyWith(
+      paid: nextPaid,
+      installmentsPaid: old.installmentsTotal > 0
+          ? (nextPaid ? (old.installmentsPaid + 1).clamp(0, old.installmentsTotal) : old.installmentsPaid)
+          : old.installmentsPaid,
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _logOp('bills', old.id, 'upsert', old.version + 1);
+    await _persist();
+  }
+
+  Future<void> addSavingsContribution(String id, int deltaMinor) async {
+    final idx = _savingsGoals.indexWhere((g) => g.id == id);
+    if (idx < 0) return;
+    final old = _savingsGoals[idx];
+    _savingsGoals[idx] = old.copyWith(
+      savedMinor: (old.savedMinor + deltaMinor).clamp(0, old.targetMinor * 10),
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _logOp('savingsGoals', old.id, 'upsert', old.version + 1);
+    await _persist();
+  }
+
+  Future<void> deleteTransaction(String id) async {
+    final idx = _transactions.indexWhere((t) => t.id == id);
+    if (idx < 0) return;
+    final old = _transactions[idx];
+    _transactions[idx] = TransactionRecord(
+      id: old.id,
+      type: old.type,
+      amountMinor: old.amountMinor,
+      currency: old.currency,
+      category: old.category,
+      title: old.title,
+      date: old.date,
+      notes: old.notes,
+      createdAt: old.createdAt,
+      updatedAt: _now(),
+      deletedAt: _now(),
+      version: old.version + 1,
+      deviceId: deviceId,
+    );
+    _logOp('transactions', old.id, 'delete', old.version + 1);
+    await _persist();
+  }
+
+  // ---- Learning ----
+  Future<void> addStudySession({required String subjectId, required String topic, required int minutes}) async {
+    final now = _now();
+    final s = StudySessionRecord(
+      id: _uuid.v4(),
+      subjectId: subjectId,
+      topic: topic.trim(),
+      date: DateUtil.todayISO(),
+      durationMinutes: minutes,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _studySessions.insert(0, s);
+    final sIdx = _subjects.indexWhere((sub) => sub.id == subjectId);
+    if (sIdx >= 0) {
+      final sub = _subjects[sIdx];
+      _subjects[sIdx] = sub.copyWith(
+        completedHours: sub.completedHours + (minutes / 60.0),
+        updatedAt: now,
+        version: sub.version + 1,
+      );
+    }
+    _logOp('studySessions', s.id, 'upsert', s.version);
+    await _persist();
+  }
+
+  Future<void> addFlashcard({required String subjectId, required String front, required String back}) async {
+    final now = _now();
+    final c = FlashcardRecord(
+      id: _uuid.v4(),
+      subjectId: subjectId,
+      front: front.trim(),
+      back: back.trim(),
+      nextReviewDate: DateUtil.todayISO(),
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _flashcards.insert(0, c);
+    _logOp('flashcards', c.id, 'upsert', c.version);
+    await _persist();
+  }
+
+  /// SM-2 spaced repetition review (quality: 1=Again, 3=Hard, 4=Good, 5=Easy).
+  Future<void> reviewFlashcard(String id, int quality) async {
+    final idx = _flashcards.indexWhere((c) => c.id == id);
+    if (idx < 0) return;
+    final card = _flashcards[idx];
+    var ef = card.easeFactor;
+    var reps = card.repetitions;
+    var interval = card.intervalDays;
+    if (quality < 3) {
+      reps = 0;
+      interval = 1;
+    } else {
+      if (reps == 0) {
+        interval = 1;
+      } else if (reps == 1) {
+        interval = 6;
+      } else {
+        interval = (interval * ef).round().clamp(1, 365);
+      }
+      reps++;
+    }
+    ef = (ef + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02))).clamp(1.3, 3.0);
+    _flashcards[idx] = card.copyWith(
+      easeFactor: ef,
+      repetitions: reps,
+      intervalDays: interval,
+      nextReviewDate: DateUtil.addDaysISO(DateUtil.todayISO(), interval),
+      updatedAt: _now(),
+      version: card.version + 1,
+    );
+    _logOp('flashcards', card.id, 'upsert', card.version + 1);
+    await _persist();
+  }
+
+  // ---- Knowledge Vault ----
+  Future<void> addNote({required String title, required String content, String folder = 'General'}) async {
+    final now = _now();
+    final n = NoteRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      content: content.trim(),
+      folder: folder,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _notes.insert(0, n);
+    _logOp('notes', n.id, 'upsert', n.version);
+    await _persist();
+  }
+
+  Future<void> toggleNotePin(String id) async {
+    final idx = _notes.indexWhere((n) => n.id == id);
+    if (idx < 0) return;
+    final old = _notes[idx];
+    _notes[idx] = old.copyWith(
+      pinnedToDashboard: !old.pinnedToDashboard,
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _logOp('notes', old.id, 'upsert', old.version + 1);
+    await _persist();
+  }
+
+  Future<void> toggleNoteFav(String id) async {
+    final idx = _notes.indexWhere((n) => n.id == id);
+    if (idx < 0) return;
+    final old = _notes[idx];
+    _notes[idx] = old.copyWith(
+      favorite: !old.favorite,
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _logOp('notes', old.id, 'upsert', old.version + 1);
+    await _persist();
+  }
+
+  Future<void> deleteNote(String id) async {
+    final idx = _notes.indexWhere((n) => n.id == id);
+    if (idx < 0) return;
+    final old = _notes[idx];
+    _notes[idx] = old.copyWith(deletedAt: _now(), updatedAt: _now(), version: old.version + 1);
+    _logOp('notes', old.id, 'delete', old.version + 1);
+    await _persist();
+  }
+
+  // ---- Home Management ----
+  Future<void> waterPlantToday(String id) async {
+    final idx = _plants.indexWhere((p) => p.id == id);
+    if (idx < 0) return;
+    final old = _plants[idx];
+    _plants[idx] = old.copyWith(
+      lastWateredDate: DateUtil.todayISO(),
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _logOp('plants', old.id, 'upsert', old.version + 1);
+    await _persist();
+  }
+
+  Future<void> addShoppingItem(String name, {String quantity = '1', String category = 'Groceries'}) async {
+    final now = _now();
+    final item = ShoppingItemRecord(
+      id: _uuid.v4(),
+      name: name.trim(),
+      quantity: quantity.trim().isEmpty ? '1' : quantity.trim(),
+      category: category,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _shoppingItems.insert(0, item);
+    _logOp('shoppingItems', item.id, 'upsert', item.version);
+    await _persist();
+  }
+
+  Future<void> toggleShoppingItem(String id) async {
+    final idx = _shoppingItems.indexWhere((i) => i.id == id);
+    if (idx < 0) return;
+    final old = _shoppingItems[idx];
+    _shoppingItems[idx] = old.copyWith(checked: !old.checked, updatedAt: _now(), version: old.version + 1);
+    _logOp('shoppingItems', old.id, 'upsert', old.version + 1);
+    await _persist();
+  }
+
+  Future<void> toggleMaintenanceDone(String id) async {
+    final idx = _maintenance.indexWhere((m) => m.id == id);
+    if (idx < 0) return;
+    final old = _maintenance[idx];
+    _maintenance[idx] = old.copyWith(
+      status: old.status == 'done' ? 'scheduled' : 'done',
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _logOp('maintenance', old.id, 'upsert', old.version + 1);
+    await _persist();
+  }
+
+  // ---- Calendar ----
+  Future<void> addEvent({required String title, required String date, String time = '', String category = 'Personal'}) async {
+    final now = _now();
+    final e = CalendarEventRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      date: date,
+      time: time,
+      category: category,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _events.add(e);
+    _logOp('events', e.id, 'upsert', e.version);
+    await _persist();
+  }
+
+  // ---- Sample Data & Clear ----
+  Future<void> loadSampleData() async {
+    final now = _now();
+    final today = DateUtil.todayISO();
+    final month = DateUtil.currentMonthISO();
+
+    final g1 = GoalRecord(
+      id: _uuid.v4(),
+      title: tr('إتقان مسار Telecom Core و 5G Security', 'Complete Telecom Core & 5G Security Track'),
+      category: 'Career',
+      targetDate: DateUtil.addDaysISO(today, 90),
+      progress: 42,
+      milestones: [
+        MilestoneItem(id: 'm1', title: 'EPC & 5GC architecture', done: true),
+        MilestoneItem(id: 'm2', title: 'Diameter & SIP security labs', done: false),
+      ],
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _goals.add(g1);
+
+    _tasks.addAll([
+      TaskRecord(
+        id: _uuid.v4(),
+        title: tr('مراجعة نسخة احتياطية لـ Do7a Hub', 'Back up Do7a Hub archive'),
+        priority: 'high',
+        dueDate: today,
+        category: 'Personal',
+        recurrence: 'weekly',
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      TaskRecord(
+        id: _uuid.v4(),
+        title: tr('مراجعة فصل فهارس SQL', 'Review SQL indexing chapter'),
+        priority: 'medium',
+        dueDate: today,
+        category: 'Learning',
+        goalId: g1.id,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      TaskRecord(
+        id: _uuid.v4(),
+        title: tr('سداد فاتورة الإنترنت المنزلي', 'Pay monthly fiber internet bill'),
+        priority: 'urgent',
+        dueDate: DateUtil.addDaysISO(today, 2),
+        category: 'Finance',
+        recurrence: 'monthly',
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    final h1 = HabitRecord(
+      id: _uuid.v4(),
+      title: tr('شرب ماء صباحاً (500 مل)', 'Morning hydration (500 ml)'),
+      category: 'Health',
+      targetPerWeek: 7,
+      reminderTime: '08:00',
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    final h2 = HabitRecord(
+      id: _uuid.v4(),
+      title: tr('مذاكرة مركزة (45 دقيقة)', 'Focused study (45 min)'),
+      category: 'Learning',
+      targetPerWeek: 5,
+      reminderTime: '20:00',
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    final h3 = HabitRecord(
+      id: _uuid.v4(),
+      title: tr('قراءة 20 دقيقة', 'Read 20 minutes'),
+      category: 'Personal',
+      targetPerWeek: 6,
+      reminderTime: '22:00',
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _habits.addAll([h1, h2, h3]);
+
+    for (var i = 0; i < 4; i++) {
+      _habitLogs.add(HabitLogRecord(
+        id: _uuid.v4(),
+        habitId: h1.id,
+        date: DateUtil.addDaysISO(today, -i),
+        status: 'done',
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ));
+    }
+    _habitLogs.add(HabitLogRecord(
+      id: _uuid.v4(),
+      habitId: h2.id,
+      date: DateUtil.addDaysISO(today, -1),
+      status: 'done',
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    ));
+
+    _workouts.add(WorkoutRecord(
+      id: _uuid.v4(),
+      title: tr('تمرين علوي - قوة', 'Upper Body Strength'),
+      date: DateUtil.addDaysISO(today, -1),
+      durationMinutes: 45,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    ));
+
+    final sub1 = SubjectRecord(
+      id: _uuid.v4(),
+      name: 'Telecom Core & RAN',
+      nameAr: 'الاتصالات Core و RAN',
+      category: 'telecom',
+      courseName: '4G LTE / 5G SA',
+      targetHours: 50,
+      completedHours: 22,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    final sub2 = SubjectRecord(
+      id: _uuid.v4(),
+      name: 'Telecom Security',
+      nameAr: 'أمن الاتصالات',
+      category: 'security',
+      courseName: 'Signaling & Diameter',
+      targetHours: 35,
+      completedHours: 9,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    final sub3 = SubjectRecord(
+      id: _uuid.v4(),
+      name: 'Python Automation',
+      nameAr: 'أتمتة بايثون',
+      category: 'python',
+      courseName: 'CLI & Log Parsers',
+      targetHours: 40,
+      completedHours: 18,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    final sub4 = SubjectRecord(
+      id: _uuid.v4(),
+      name: 'Linux & CLI',
+      nameAr: 'لينكس وسطر الأوامر',
+      category: 'linux',
+      courseName: 'systemd & tcpdump',
+      targetHours: 25,
+      completedHours: 14,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _subjects.addAll([sub1, sub2, sub3, sub4]);
+
+    _studySessions.add(StudySessionRecord(
+      id: _uuid.v4(),
+      subjectId: sub1.id,
+      topic: '5G Service-Based Architecture (SBA)',
+      date: DateUtil.addDaysISO(today, -1),
+      durationMinutes: 60,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    ));
+
+    _flashcards.addAll([
+      FlashcardRecord(
+        id: _uuid.v4(),
+        subjectId: sub2.id,
+        front: 'What does SEPP protect in 5G roaming?',
+        back: 'Security Edge Protection Proxy encrypts and integrity-protects inter-PLMN HTTP/2 signaling.',
+        nextReviewDate: today,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      FlashcardRecord(
+        id: _uuid.v4(),
+        subjectId: sub1.id,
+        front: 'Which 5GC NF replaces MME for mobility?',
+        back: 'AMF (Access and Mobility Management Function).',
+        nextReviewDate: today,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    // Finance (integer piastres!)
+    final salaryId = _uuid.v4();
+    final rentId = _uuid.v4();
+    _recurringRules.addAll([
+      RecurringFinanceRuleRecord(
+        id: salaryId,
+        seriesId: salaryId,
+        title: tr('الراتب الشهري', 'Monthly Salary'),
+        type: 'income',
+        amountMinor: 2500000, // 25,000.00 EGP
+        currency: currency,
+        category: 'Salary',
+        dayOfMonth: 1,
+        effectiveFromMonth: month,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      RecurringFinanceRuleRecord(
+        id: rentId,
+        seriesId: rentId,
+        title: tr('إيجار السكن', 'Apartment Rent'),
+        type: 'expense',
+        amountMinor: 650000, // 6,500.00 EGP
+        currency: currency,
+        category: 'Housing',
+        dayOfMonth: 5,
+        effectiveFromMonth: month,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    _transactions.addAll([
+      TransactionRecord(
+        id: _uuid.v4(),
+        type: 'expense',
+        amountMinor: 125000,
+        currency: currency,
+        category: 'Groceries',
+        title: tr('مشتريات السوبرماركت', 'Supermarket groceries'),
+        date: today,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      TransactionRecord(
+        id: _uuid.v4(),
+        type: 'expense',
+        amountMinor: 42000,
+        currency: currency,
+        category: 'Transport',
+        title: tr('مواصلات ووقود', 'Fuel & transit'),
+        date: DateUtil.addDaysISO(today, -1),
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      TransactionRecord(
+        id: _uuid.v4(),
+        type: 'income',
+        amountMinor: 350000,
+        currency: currency,
+        category: 'Freelance',
+        title: tr('استشارة تقنية', 'Technical consulting'),
+        date: DateUtil.addDaysISO(today, -3),
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    _bills.addAll([
+      BillRecord(
+        id: _uuid.v4(),
+        title: tr('إنترنت فايبر', 'Fiber Internet'),
+        kind: 'bill',
+        amountMinor: 45000,
+        currency: currency,
+        dueDate: DateUtil.addDaysISO(today, 2),
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      BillRecord(
+        id: _uuid.v4(),
+        title: tr('قسط لابتوب', 'Laptop Installment'),
+        kind: 'installment',
+        amountMinor: 180000,
+        currency: currency,
+        dueDate: DateUtil.addDaysISO(today, 10),
+        installmentsTotal: 12,
+        installmentsPaid: 5,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    _savingsGoals.add(SavingsGoalRecord(
+      id: _uuid.v4(),
+      title: tr('صندوق الطوارئ', 'Emergency Fund'),
+      targetMinor: 10000000, // 100,000 EGP
+      savedMinor: 3850000, // 38,500 EGP
+      currency: currency,
+      targetDate: DateUtil.addDaysISO(today, 180),
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    ));
+
+    _notes.addAll([
+      NoteRecord(
+        id: _uuid.v4(),
+        title: tr('ملاحظات أمان 5G', '5G Signaling Hardening Notes'),
+        content: 'Check SEPP TLS termination, JSON schema validation on SBI, and rate limiting on AMF/SMF.',
+        folder: 'Telecom',
+        favorite: true,
+        pinnedToDashboard: true,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      NoteRecord(
+        id: _uuid.v4(),
+        title: tr('أفكار تطوير Do7a Hub', 'Do7a Hub Roadmap Ideas'),
+        content: '1. Android APK first\n2. Consistent signing keystore\n3. Google Drive appDataFolder sync\n4. Flutter Web build',
+        folder: 'Personal',
+        pinnedToDashboard: true,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    _plants.addAll([
+      PlantRecord(
+        id: _uuid.v4(),
+        name: tr('نعناع البلكونة', 'Balcony Mint'),
+        species: 'Mentha',
+        location: 'Balcony',
+        wateringIntervalDays: 2,
+        lastWateredDate: DateUtil.addDaysISO(today, -3),
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      PlantRecord(
+        id: _uuid.v4(),
+        name: tr('صبار ألوفيرا', 'Aloe Vera'),
+        species: 'Succulent',
+        location: 'Living Room',
+        wateringIntervalDays: 10,
+        lastWateredDate: DateUtil.addDaysISO(today, -4),
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    _maintenance.add(MaintenanceRecord(
+      id: _uuid.v4(),
+      title: tr('تنظيف فلتر التكييف', 'Clean AC filter'),
+      appliance: 'AC',
+      dueDate: DateUtil.addDaysISO(today, 5),
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    ));
+
+    _shoppingItems.addAll([
+      ShoppingItemRecord(
+        id: _uuid.v4(),
+        name: tr('قهوة عربية', 'Arabic Coffee'),
+        quantity: '250g',
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+      ShoppingItemRecord(
+        id: _uuid.v4(),
+        name: tr('شوفان', 'Oats'),
+        quantity: '1 kg',
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      ),
+    ]);
+
+    _events.add(CalendarEventRecord(
+      id: _uuid.v4(),
+      title: tr('جلسة مراجعة أسبوعية', 'Weekly Planning Review'),
+      date: today,
+      time: '19:00',
+      category: 'Personal',
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    ));
+
+    await _persist();
+  }
+
+  Future<void> clearAllData() async {
+    _tasks = [];
+    _goals = [];
+    _habits = [];
+    _habitLogs = [];
+    _workouts = [];
+    _subjects = [];
+    _studySessions = [];
+    _flashcards = [];
+    _transactions = [];
+    _recurringRules = [];
+    _recurringOverrides = [];
+    _bills = [];
+    _savingsGoals = [];
+    _notes = [];
+    _plants = [];
+    _maintenance = [];
+    _shoppingItems = [];
+    _events = [];
+    syncOps = [];
+    await _persist();
+  }
+}
