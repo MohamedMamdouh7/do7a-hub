@@ -866,15 +866,58 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: Icon(Icons.folder_shared_outlined, color: p.tealAccent),
-                  title: Text(store.tr('مجلد المزامنة الموحد', 'Shared Sync Folder')),
+                  leading: Icon(
+                    store.safFolderLinked ? Icons.folder_copy_rounded : Icons.folder_shared_outlined,
+                    color: p.tealAccent,
+                  ),
+                  title: Text(store.tr('مجلد المزامنة الموحد (SAF)', 'Shared Sync Folder (SAF)')),
                   subtitle: Text(
-                    '${store.syncFolderName}/  •  ${store.lastSyncAt != null ? store.lastSyncAt!.substring(0, 16).replaceAll('T', ' ') : store.tr('أوفلاين', 'Offline')}',
+                    '${store.syncFolderName}/  •  ${store.safFolderLinked ? store.tr('متصل محلياً (0 KB)', 'Linked offline (0 KB)') : store.tr('اضغط لاختيار مجلد Do7aHubSync', 'Tap to pick Do7aHubSync')}',
                     style: TextStyle(fontSize: 11, color: p.textSecondary),
                   ),
-                  trailing: TextButton(
-                    onPressed: store.loadSampleExternalSummaries,
-                    child: Text(store.tr('معاينة', 'Preview')),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.folder_open_rounded, size: 17),
+                        label: Text(store.tr('اختيار المجلد', 'Pick Folder')),
+                        onPressed: () async {
+                          final res = await store.pickSafFolderAndSync();
+                          if (!res.picked || !context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(store.tr(
+                                'تم ربط المجلد • ملفات: ${res.found} • محدث: ${res.updated}',
+                                'Folder linked • files: ${res.found} • updated: ${res.updated}',
+                              )),
+                            ),
+                          );
+                        },
+                      ),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.sync_rounded, size: 17),
+                        label: Text(store.tr('مزامنة الآن', 'Sync Now')),
+                        onPressed: () async {
+                          final res = await store.syncFromSafFolder();
+                          if (!context.mounted) return;
+                          final msg = !store.safFolderLinked
+                              ? store.tr('اختر مجلد Do7aHubSync أولاً', 'Pick Do7aHubSync folder first')
+                              : store.tr(
+                                  'تم الفحص: ${res.found} ملف • محدث: ${res.updated} • بدون تغيير: ${res.unchanged}',
+                                  'Checked: ${res.found} • updated: ${res.updated} • unchanged: ${res.unchanged}',
+                                );
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+                        },
+                      ),
+                      TextButton(
+                        onPressed: store.loadSampleExternalSummaries,
+                        child: Text(store.tr('معاينة', 'Preview')),
+                      ),
+                    ],
                   ),
                 ),
                 const Divider(height: 1),
@@ -1118,7 +1161,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'Do7a Hub v1.2.0+3 • Android & Web Ready',
+              'Do7a Hub v1.3.0+4 • Android & Web Ready',
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
           ),

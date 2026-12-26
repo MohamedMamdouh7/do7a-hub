@@ -1,0 +1,191 @@
+From a8faecb0f4038e45899877a658990004d335d5b2 Mon Sep 17 00:00:00 2001
+From: MohamedMamdouh7 <50976462+MohamedMamdouh7@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 04:35:37 +0000
+Subject: [PATCH] feat: add Do7a Hub v1 one-way summary exporter
+ (habits360_summary.json with SHA-256 hash dedup)
+
+---
+ lib/data/hub_sync_exporter.dart | 90 +++++++++++++++++++++++++++++++++
+ lib/state/app_state.dart        | 35 +++++++++++++
+ pubspec.lock                    |  2 +-
+ pubspec.yaml                    |  1 +
+ 4 files changed, 127 insertions(+), 1 deletion(-)
+ create mode 100644 lib/data/hub_sync_exporter.dart
+
+diff --git a/lib/data/hub_sync_exporter.dart b/lib/data/hub_sync_exporter.dart
+new file mode 100644
+index 0000000..6ca9963
+--- /dev/null
++++ b/lib/data/hub_sync_exporter.dart
+@@ -0,0 +1,90 @@
++import 'dart:convert';
++import 'dart:io';
++import 'package:crypto/crypto.dart';
++import 'package:path_provider/path_provider.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++
++/// One-way summary exporter connecting Habit360-Personal to Do7a Hub (v1).
++/// Emits `habits360_summary.json` only when the deterministic SHA-256 hash changes (0 KB unchanged).
++class HubSyncExporter {
++  const HubSyncExporter._();
++
++  static const String fileName = 'habits360_summary.json';
++  static const String _lastHashKey = 'do7a_hub_last_summary_hash_v1';
++  static const String _lastSyncAtKey = 'do7a_hub_last_summary_at_v1';
++  static const String _lastPayloadKey = 'do7a_hub_last_summary_json_v1';
++
++  static String computeHash(Map<String, dynamic> fields) {
++    final sortedKeys = fields.keys.toList()..sort();
++    final canonical = {for (final k in sortedKeys) k: fields[k]};
++    return sha256.convert(utf8.encode(jsonEncode(canonical))).toString();
++  }
++
++  static Map<String, dynamic> buildPayload({
++    required String date,
++    required int totalHabits,
++    required int doneToday,
++    required int skippedToday,
++    required int bestStreak,
++  }) {
++    final effectiveDenom = (totalHabits - skippedToday).clamp(0, totalHabits);
++    final completionPct = effectiveDenom > 0
++        ? ((doneToday / effectiveDenom) * 100).round().clamp(0, 100)
++        : (totalHabits > 0 && skippedToday >= totalHabits ? 100 : 0);
++
++    final fields = <String, dynamic>{
++      'date': date,
++      'totalHabits': totalHabits,
++      'doneToday': doneToday,
++      'skippedToday': skippedToday,
++      'completionPct': completionPct,
++      'bestStreak': bestStreak,
++    };
++    final hash = computeHash(fields);
++    return {
++      'schemaVersion': 1,
++      'app': 'habits360',
++      'updatedAt': DateTime.now().toIso8601String(),
++      'hash': hash,
++      ...fields,
++    };
++  }
++
++  /// Writes `habits360_summary.json` into local `Do7aHubSync/` folder ONLY when hash changed.
++  static Future<bool> exportIfChanged(Map<String, dynamic> payload) async {
++    final prefs = await SharedPreferences.getInstance();
++    final newHash = payload['hash'] as String? ?? '';
++    final lastHash = prefs.getString(_lastHashKey);
++    if (lastHash == newHash && newHash.isNotEmpty) {
++      return false; // Unchanged — skip write/upload (0 KB)
++    }
++
++    final encoded = const JsonEncoder.withIndent('  ').convert(payload);
++    await prefs.setString(_lastHashKey, newHash);
++    await prefs.setString(_lastSyncAtKey, payload['updatedAt'] as String? ?? '');
++    await prefs.setString(_lastPayloadKey, encoded);
++
++    try {
++      final baseDir = await getApplicationDocumentsDirectory();
++      final syncDir = Directory('${baseDir.path}/Do7aHubSync');
++      if (!syncDir.existsSync()) {
++        syncDir.createSync(recursive: true);
++      }
++      final file = File('${syncDir.path}/$fileName');
++      await file.writeAsString(encoded);
++    } catch (_) {
++      // Safe no-op on web or restricted environments.
++    }
++    return true;
++  }
++
++  static Future<String?> getLastSummaryJson() async {
++    final prefs = await SharedPreferences.getInstance();
++    return prefs.getString(_lastPayloadKey);
++  }
++
++  static Future<String?> getLastSyncAt() async {
++    final prefs = await SharedPreferences.getInstance();
++    return prefs.getString(_lastSyncAtKey);
++  }
++}
+diff --git a/lib/state/app_state.dart b/lib/state/app_state.dart
+index 563987f..49f053b 100644
+--- a/lib/state/app_state.dart
++++ b/lib/state/app_state.dart
+@@ -3,6 +3,7 @@ import 'dart:math' as math;
+ import 'package:material_ui/material_ui.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+ import '../data/home_widget_service.dart';
++import '../data/hub_sync_exporter.dart';
+ import '../data/notification_service.dart';
+ import '../models/habit.dart';
+ import '../theme/app_theme.dart';
+@@ -175,6 +176,40 @@ class AppState extends ChangeNotifier {
+       totalCount: todayHabits.length,
+       pendingLines: pendingTitles,
+     );
++    await _exportDo7aHubSummary();
++  }
++
++  Future<String> exportDo7aHubSummaryJson() async {
++    final payload = _buildDo7aHubPayload();
++    await HubSyncExporter.exportIfChanged(payload);
++    return const JsonEncoder.withIndent('  ').convert(payload);
++  }
++
++  Map<String, dynamic> _buildDo7aHubPayload() {
++    final today = dateOnly(DateTime.now());
++    final dateIso =
++        '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
++    final todayHabits = habitsForDate(today);
++    final done = todayHabits.where((h) => isCompletedOnDate(h, today)).length;
++    final skipped = todayHabits.where((h) => isSkippedOnDate(h, today)).length;
++    var bestStreak = 0;
++    for (final h in _habits) {
++      final st = statsForHabit(h);
++      if (st.bestStreak > bestStreak) bestStreak = st.bestStreak;
++    }
++    return HubSyncExporter.buildPayload(
++      date: dateIso,
++      totalHabits: todayHabits.length,
++      doneToday: done,
++      skippedToday: skipped,
++      bestStreak: bestStreak,
++    );
++  }
++
++  Future<void> _exportDo7aHubSummary() async {
++    try {
++      await HubSyncExporter.exportIfChanged(_buildDo7aHubPayload());
++    } catch (_) {}
+   }
+ 
+   Map<String, dynamic> _toJsonMap() => {
+diff --git a/pubspec.lock b/pubspec.lock
+index a76e99e..5212213 100644
+--- a/pubspec.lock
++++ b/pubspec.lock
+@@ -82,7 +82,7 @@ packages:
+     source: hosted
+     version: "0.3.5+5"
+   crypto:
+-    dependency: transitive
++    dependency: "direct main"
+     description:
+       name: crypto
+       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
+diff --git a/pubspec.yaml b/pubspec.yaml
+index bc94dba..a03d908 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -44,6 +44,7 @@ dependencies:
+   share_plus: ^13.3.1
+   file_picker: ^13.6.3
+   local_auth: ^3.0.4
++  crypto: ^3.0.6
+ 
+ dev_dependencies:
+   flutter_test:
+-- 
+2.56.1
+

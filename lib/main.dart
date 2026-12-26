@@ -14,6 +14,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = HubStore();
   await store.init();
+  // Silently read latest summaries from linked Do7aHubSync folder (0 KB data).
+  await store.syncFromSafFolder();
   runApp(Do7aHubApp(store: store));
 }
 
@@ -25,8 +27,28 @@ class Do7aHubApp extends StatefulWidget {
   State<Do7aHubApp> createState() => _Do7aHubAppState();
 }
 
-class _Do7aHubAppState extends State<Do7aHubApp> {
+class _Do7aHubAppState extends State<Do7aHubApp> with WidgetsBindingObserver {
   bool _unlocked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Auto-refresh cached summaries whenever returning to Do7a Hub.
+      widget.store.syncFromSafFolder();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

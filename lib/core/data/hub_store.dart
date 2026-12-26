@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
 import 'external_bridge.dart';
+import 'saf_sync_service.dart';
 
 class HubStore extends ChangeNotifier {
   static const _storageKey = 'do7a_hub_state_v1';
@@ -31,6 +32,7 @@ class HubStore extends ChangeNotifier {
   String? driveAccountEmail;
   String? lastSyncAt;
   String syncFolderName = 'Do7aHubSync';
+  bool safFolderLinked = false;
 
   // Connected Apps Hub (Golden Hybrid v1 one-way summary caches — works offline!)
   MyFinanceSummary? myFinanceSummary;
@@ -1634,6 +1636,50 @@ class HubStore extends ChangeNotifier {
     lastSyncAt = now;
     await _persist();
   }
+
+  Future<void> refreshSafFolderStatus() async {
+    final saved = await SafSyncService.getSavedFolder();
+    safFolderLinked = saved != null;
+    if (saved != null) {
+      syncFolderName = saved.name;
+    }
+    notifyListeners();
+  }
+
+  Future<({bool picked, int updated, int unchanged, int found})> pickSafFolderAndSync() async {
+    final picked = await SafSyncService.pickFolder();
+    if (picked == null) {
+      return (picked: false, updated: 0, unchanged: 0, found: 0);
+    }
+    safFolderLinked = true;
+    syncFolderName = picked.name;
+    await _persist();
+    final res = await syncFromSafFolder();
+    return (picked: true, updated: res.updated, unchanged: res.unchanged, found: res.found);
+  }
+
+  Future<({int updated, int unchanged, int found})> syncFromSafFolder() async {
+    final saved = await SafSyncService.getSavedFolder();
+    if (saved == null) {
+      safFolderLinked = false;
+      return (updated: 0, unchanged: 0, found: 0);
+    }
+    safFolderLinked = true;
+    syncFolderName = saved.name;
+    final files = await SafSyncService.readSummaries();
+    var updated = 0;
+    var unchanged = 0;
+    for (final entry in files.entries) {
+      final res = await applyExternalSummaryJson(entry.value);
+      if (res.status == 'updated') updated++;
+      if (res.status == 'unchanged') unchanged++;
+    }
+    if (files.isNotEmpty) {
+      notifyListeners();
+    }
+    return (updated: updated, unchanged: unchanged, found: files.length);
+  }
 }
+
 
 
