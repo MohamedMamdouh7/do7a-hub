@@ -7,6 +7,8 @@ import 'screens/home_screen.dart';
 import 'screens/more_modules.dart';
 import 'screens/tasks_screen.dart';
 import 'widgets/common.dart';
+import 'widgets/pin_lock.dart';
+import 'widgets/quick_add_sheet.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,15 +17,24 @@ void main() async {
   runApp(Do7aHubApp(store: store));
 }
 
-class Do7aHubApp extends StatelessWidget {
+class Do7aHubApp extends StatefulWidget {
   const Do7aHubApp({super.key, required this.store});
   final HubStore store;
 
   @override
+  State<Do7aHubApp> createState() => _Do7aHubAppState();
+}
+
+class _Do7aHubAppState extends State<Do7aHubApp> {
+  bool _unlocked = false;
+
+  @override
   Widget build(BuildContext context) {
+    final store = widget.store;
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
+        final showLock = store.hasPin && !_unlocked;
         return MaterialApp(
           title: 'Do7a Hub',
           debugShowCheckedModeBanner: false,
@@ -31,7 +42,12 @@ class Do7aHubApp extends StatelessWidget {
           locale: store.isAr ? const Locale('ar') : const Locale('en'),
           supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: HubShell(store: store),
+          home: showLock
+              ? PinLockScreen(
+                  store: store,
+                  onUnlocked: () => setState(() => _unlocked = true),
+                )
+              : HubShell(store: store),
         );
       },
     );
@@ -103,6 +119,13 @@ class _HubShellState extends State<HubShell> {
 
     return Scaffold(
       key: _scaffoldKey,
+      floatingActionButton: _selectedIndex == 0
+          ? FloatingActionButton.extended(
+              onPressed: () => showGlobalQuickAdd(context, store),
+              icon: const Icon(Icons.add_rounded),
+              label: Text(store.tr('إضافة سريعة', 'Quick Add')),
+            )
+          : null,
       drawer: wide
           ? null
           : Drawer(

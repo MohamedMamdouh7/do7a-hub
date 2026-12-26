@@ -137,9 +137,37 @@ class HabitsScreen extends StatelessWidget {
               final streak = store.habitStreak(h.id);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
+                child: Dismissible(
+                  key: ValueKey('habit_${h.id}'),
+                  background: Container(
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    decoration: BoxDecoration(
+                      color: p.tealAccent.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Icon(Icons.check_circle_rounded, color: p.tealAccent, size: 28),
+                  ),
+                  secondaryBackground: Container(
+                    alignment: AlignmentDirectional.centerEnd,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    decoration: BoxDecoration(
+                      color: p.warning.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Icon(Icons.ac_unit_rounded, color: p.warning, size: 28),
+                  ),
+                  confirmDismiss: (direction) async {
+                    if (direction == DismissDirection.startToEnd) {
+                      await store.setHabitStatus(h.id, today, 'done');
+                    } else {
+                      await store.setHabitStatus(h.id, today, 'skip');
+                    }
+                    return false;
+                  },
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -215,6 +243,7 @@ class HabitsScreen extends StatelessWidget {
                           }).toList(),
                         ),
                       ],
+                      ),
                     ),
                   ),
                 ),

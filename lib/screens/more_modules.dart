@@ -20,6 +20,69 @@ class LearningScreen extends StatefulWidget {
 class _LearningScreenState extends State<LearningScreen> {
   String? _revealedCardId;
 
+  Future<void> _showAddSubject() async {
+    final nameCtrl = TextEditingController();
+    final courseCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.store.tr('مادة / مسار جديد', 'New Subject')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, autofocus: true, decoration: InputDecoration(labelText: widget.store.tr('الاسم', 'Name'))),
+            const SizedBox(height: 8),
+            TextField(controller: courseCtrl, decoration: InputDecoration(labelText: widget.store.tr('الكورس (اختياري)', 'Course (optional)'))),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (nameCtrl.text.trim().isNotEmpty) {
+                widget.store.addSubject(name: nameCtrl.text, courseName: courseCtrl.text);
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(widget.store.tr('إضافة', 'Add')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddCard() async {
+    final frontCtrl = TextEditingController();
+    final backCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.store.tr('بطاقة مراجعة جديدة', 'New Flashcard')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: frontCtrl, autofocus: true, decoration: InputDecoration(labelText: widget.store.tr('السؤال', 'Front'))),
+            const SizedBox(height: 8),
+            TextField(controller: backCtrl, maxLines: 2, decoration: InputDecoration(labelText: widget.store.tr('الإجابة', 'Back'))),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (frontCtrl.text.trim().isNotEmpty && backCtrl.text.trim().isNotEmpty) {
+                final subId = widget.store.subjects.isNotEmpty ? widget.store.subjects.first.id : 'general';
+                widget.store.addFlashcard(subjectId: subId, front: frontCtrl.text, back: backCtrl.text);
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(widget.store.tr('إضافة', 'Add')),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -31,11 +94,26 @@ class _LearningScreenState extends State<LearningScreen> {
       appBar: AppBar(
         leading: IconButton(onPressed: widget.onOpenMenu, icon: const Icon(Icons.menu_rounded)),
         title: Text(store.tr('التعلم والبطاقات', 'Learning Hub')),
+        actions: [
+          IconButton(
+            tooltip: store.tr('بطاقة جديدة', 'New Flashcard'),
+            onPressed: _showAddCard,
+            icon: const Icon(Icons.style_outlined),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showAddSubject,
+        icon: const Icon(Icons.add_rounded),
+        label: Text(store.tr('مادة', 'Subject')),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
-          SectionHeader(title: '${store.tr('مراجعة البطاقات (SM-2)', 'Flashcards Review (SM-2)')} (${dueCards.length})'),
+          SectionHeader(
+            title: '${store.tr('مراجعة البطاقات (SM-2)', 'Flashcards Review (SM-2)')} (${dueCards.length})',
+            trailing: IconButton(icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _showAddCard),
+          ),
           if (dueCards.isEmpty)
             Card(
               child: Padding(
@@ -116,8 +194,7 @@ class _LearningScreenState extends State<LearningScreen> {
             EmptyStateCard(
               icon: Icons.menu_book_rounded,
               title: store.tr('لا توجد مواد بعد', 'No subjects yet'),
-              subtitle: store.tr('حمّل البيانات التجريبية من الرئيسية أو الإعدادات لاستعراض المسارات.',
-                  'Load sample data from Home or Settings to preview study tracks.'),
+              subtitle: store.tr('أضف مادة جديدة من الزر بالأسفل.', 'Tap Subject below to add a study track.'),
             )
           else
             ...store.subjects.map((sub) {
@@ -144,8 +221,10 @@ class _LearningScreenState extends State<LearningScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(sub.courseName, style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                        if (sub.courseName.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(sub.courseName, style: TextStyle(fontSize: 12, color: p.textSecondary)),
+                        ],
                         const SizedBox(height: 8),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(6),
@@ -342,7 +421,42 @@ class HomeMgmtScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
-          SectionHeader(title: store.tr('النباتات والري', 'Plants & Watering')),
+          SectionHeader(
+            title: store.tr('النباتات والري', 'Plants & Watering'),
+            trailing: IconButton(
+              icon: const Icon(Icons.add_circle_outline_rounded),
+              onPressed: () async {
+                final nameCtrl = TextEditingController();
+                final daysCtrl = TextEditingController(text: '3');
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(store.tr('إضافة نبات', 'Add Plant')),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(controller: nameCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('الاسم', 'Name'))),
+                        const SizedBox(height: 8),
+                        TextField(controller: daysCtrl, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: store.tr('كل كم يوم', 'Every N days'))),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+                      FilledButton(
+                        onPressed: () {
+                          if (nameCtrl.text.trim().isNotEmpty) {
+                            store.addPlant(name: nameCtrl.text, wateringIntervalDays: int.tryParse(daysCtrl.text) ?? 3);
+                          }
+                          Navigator.pop(ctx);
+                        },
+                        child: Text(store.tr('إضافة', 'Add')),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
           if (store.plants.isEmpty)
             Card(child: Padding(padding: const EdgeInsets.all(14), child: Text(store.tr('لا توجد نباتات مسجلة.', 'No plants added.'), style: TextStyle(color: p.textSecondary))))
           else
@@ -415,7 +529,46 @@ class HomeMgmtScreen extends StatelessWidget {
                 ),
               )),
           const SizedBox(height: 16),
-          SectionHeader(title: store.tr('الصيانة الدورية', 'Maintenance')),
+          SectionHeader(
+            title: store.tr('الصيانة الدورية', 'Maintenance'),
+            trailing: IconButton(
+              icon: const Icon(Icons.add_circle_outline_rounded),
+              onPressed: () async {
+                final titleCtrl = TextEditingController();
+                final appCtrl = TextEditingController();
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(store.tr('موعد صيانة جديد', 'New Maintenance')),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(controller: titleCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('المهمة', 'Task'))),
+                        const SizedBox(height: 8),
+                        TextField(controller: appCtrl, decoration: InputDecoration(labelText: store.tr('الجهاز', 'Appliance'))),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+                      FilledButton(
+                        onPressed: () {
+                          if (titleCtrl.text.trim().isNotEmpty) {
+                            store.addMaintenance(
+                              title: titleCtrl.text,
+                              appliance: appCtrl.text,
+                              dueDate: DateUtil.addDaysISO(today, 7),
+                            );
+                          }
+                          Navigator.pop(ctx);
+                        },
+                        child: Text(store.tr('إضافة', 'Add')),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
           ...store.maintenance.map((m) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Card(
@@ -462,6 +615,40 @@ class CalendarScreen extends StatelessWidget {
         leading: IconButton(onPressed: onOpenMenu, icon: const Icon(Icons.menu_rounded)),
         title: Text(store.tr('التقويم الموحد', 'Integrated Calendar')),
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final titleCtrl = TextEditingController();
+          final timeCtrl = TextEditingController(text: '18:00');
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(store.tr('موعد جديد', 'New Event')),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(controller: titleCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('العنوان', 'Title'))),
+                  const SizedBox(height: 8),
+                  TextField(controller: timeCtrl, decoration: InputDecoration(labelText: store.tr('الوقت (HH:MM)', 'Time (HH:MM)'))),
+                ],
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+                FilledButton(
+                  onPressed: () {
+                    if (titleCtrl.text.trim().isNotEmpty) {
+                      store.addEvent(title: titleCtrl.text, date: DateUtil.todayISO(), time: timeCtrl.text);
+                    }
+                    Navigator.pop(ctx);
+                  },
+                  child: Text(store.tr('حفظ', 'Save')),
+                ),
+              ],
+            ),
+          );
+        },
+        icon: const Icon(Icons.add_rounded),
+        label: Text(store.tr('موعد', 'Event')),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: items.isEmpty
@@ -497,12 +684,107 @@ class CalendarScreen extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// 9. Settings (5 Themes, Language, Currency, Backup/Restore, Sync Info)
+// 9. Settings (Themes, PIN Lock, Reminders, External App Bridge, Drive Sync, Backup)
 // ---------------------------------------------------------------------------
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.store, required this.onOpenMenu});
   final HubStore store;
   final VoidCallback onOpenMenu;
+
+  Future<void> _showPinDialog(BuildContext context) async {
+    final ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(store.hasPin ? store.tr('تغيير رمز PIN', 'Change PIN') : store.tr('تفعيل قفل PIN', 'Enable PIN Lock')),
+        content: TextField(
+          controller: ctrl,
+          maxLength: 4,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: store.tr('4 أرقام', '4 digits')),
+        ),
+        actions: [
+          if (store.hasPin)
+            TextButton(
+              onPressed: () {
+                store.clearPin();
+                Navigator.pop(ctx);
+              },
+              child: Text(store.tr('إزالة القفل', 'Remove PIN'), style: TextStyle(color: context.palette.danger)),
+            ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (ctrl.text.trim().length == 4) {
+                store.setPin(ctrl.text.trim());
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(store.tr('حفظ', 'Save')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPasteImportDialog(BuildContext context, {required bool isHabit360}) async {
+    final ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          isHabit360
+              ? store.tr('استيراد من Habit360-Personal (JSON)', 'Import Habit360-Personal (JSON)')
+              : store.tr('استيراد من Do7a Finance (JSON / CSV)', 'Import Do7a Finance (JSON / CSV)'),
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: TextField(
+            controller: ctrl,
+            maxLines: 6,
+            decoration: InputDecoration(
+              hintText: isHabit360
+                  ? '{"habits": [...], "logs": {...}, "todos": [...]}'
+                  : 'date,type,amount,category,title\n2026-12-25,expense,120.50,Food,Lunch',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (data?.text != null) ctrl.text = data!.text!;
+            },
+            child: Text(store.tr('لصق من الحافظة', 'Paste')),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final res = isHabit360
+                  ? await store.importHabit360Json(ctrl.text)
+                  : await store.importFinanceData(ctrl.text);
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (context.mounted) {
+                final msg = res.ok
+                    ? (isHabit360
+                        ? store.tr(
+                            'تم استيراد ${res.habitsAdded} عادة، ${res.habitLogsAdded} سجل، ${res.tasksAdded} مهمة',
+                            'Imported ${res.habitsAdded} habits, ${res.habitLogsAdded} logs, ${res.tasksAdded} tasks',
+                          )
+                        : store.tr(
+                            'تم استيراد ${res.transactionsAdded} حركة مالية بنجاح',
+                            'Imported ${res.transactionsAdded} transactions',
+                          ))
+                    : (res.error ?? 'Import failed');
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+              }
+            },
+            child: Text(store.tr('استيراد', 'Import')),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -534,6 +816,57 @@ class SettingsScreen extends StatelessWidget {
                   );
                 }).toList(),
               ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          SectionHeader(title: store.tr('ربط التطبيقات الأخرى (Bridge)', 'External App Bridge')),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.track_changes_rounded, color: p.tealAccent),
+                  title: Text(store.tr('استيراد العادات من Habit360-Personal', 'Import Habits from Habit360-Personal')),
+                  subtitle: Text(
+                    store.tr('يدعم العادات، سجل الأيام والتجميد (-2)، والمهام', 'Supports habits, logs, Freeze (-2), and to-dos'),
+                    style: TextStyle(fontSize: 11, color: p.textSecondary),
+                  ),
+                  onTap: () => _showPasteImportDialog(context, isHabit360: true),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.account_balance_wallet_rounded, color: p.primaryAccent),
+                  title: Text(store.tr('استيراد المالية من Do7a Finance', 'Import Finance from Do7a Finance')),
+                  subtitle: Text(
+                    store.tr('يدعم JSON أو CSV مع تحويل دقيق للقروش', 'Supports JSON or CSV with exact piastre conversion'),
+                    style: TextStyle(fontSize: 11, color: p.textSecondary),
+                  ),
+                  onTap: () => _showPasteImportDialog(context, isHabit360: false),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SectionHeader(title: store.tr('الأمان والتذكيرات', 'Security & Reminders')),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(store.hasPin ? Icons.lock_rounded : Icons.lock_open_rounded, color: p.tealAccent),
+                  title: Text(store.tr('قفل التطبيق برمز PIN', 'App PIN Lock')),
+                  subtitle: Text(store.hasPin ? store.tr('مفعّل (4 أرقام)', 'Enabled (4 digits)') : store.tr('غير مفعّل', 'Disabled'),
+                      style: TextStyle(fontSize: 11, color: p.textSecondary)),
+                  onTap: () => _showPinDialog(context),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  secondary: Icon(Icons.notifications_active_outlined, color: p.warning),
+                  title: Text(store.tr('تذكير يومي للمهام والعادات', 'Daily Reminder Schedule')),
+                  subtitle: Text('${store.reminderHour.toString().padLeft(2, '0')}:${store.reminderMinute.toString().padLeft(2, '0')}',
+                      style: TextStyle(fontSize: 11, color: p.textSecondary)),
+                  value: store.remindersEnabled,
+                  onChanged: (v) => store.setReminders(enabled: v),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -570,17 +903,41 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          SectionHeader(title: store.tr('النسخ الاحتياطي والمزامنة', 'Backup & Sync Readiness')),
+          SectionHeader(title: store.tr('Google Drive والنسخ الاحتياطي', 'Google Drive & Backup')),
           Card(
             child: Column(
               children: [
                 ListTile(
-                  leading: Icon(Icons.cloud_done_outlined, color: p.tealAccent),
-                  title: Text(store.tr('سجل عمليات المزامنة المحلي', 'Local Sync Operation Log')),
+                  leading: Icon(Icons.cloud_sync_outlined, color: p.tealAccent),
+                  title: Text(store.tr('سجل مزامنة appDataFolder', 'Drive appDataFolder Sync Log')),
                   subtitle: Text(
                     '${store.syncOps.length} ops • Device: ${store.deviceId}',
-                    style: TextStyle(fontSize: 12, color: p.textSecondary),
+                    style: TextStyle(fontSize: 11, color: p.textSecondary),
                   ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: store.exportSyncOplogJson()));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(store.tr('تم نسخ do7a_hub_oplog_v1.json', 'Copied do7a_hub_oplog_v1.json'))),
+                        );
+                      }
+                    },
+                    child: Text(store.tr('نسخ Log', 'Copy Log')),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.table_view_rounded),
+                  title: Text(store.tr('تصدير المالية CSV', 'Export Finance CSV')),
+                  onTap: () async {
+                    await Clipboard.setData(ClipboardData(text: store.exportFinanceCsv()));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(store.tr('تم نسخ CSV إلى الحافظة', 'CSV copied to clipboard'))),
+                      );
+                    }
+                  },
                 ),
                 const Divider(height: 1),
                 ListTile(
@@ -654,7 +1011,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'Do7a Hub v1.0.0+1 • Android & Web Ready',
+              'Do7a Hub v1.1.0+2 • Android & Web Ready',
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
           ),

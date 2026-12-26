@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
+import 'external_bridge.dart';
 
 class HubStore extends ChangeNotifier {
   static const _storageKey = 'do7a_hub_state_v1';
@@ -21,6 +23,12 @@ class HubStore extends ChangeNotifier {
   int focusMinutes = 25;
   String deviceId = 'android-local';
   String? lastBackupAt;
+  String? pinHash; // SHA-256 salted hash for optional 4-digit app lock
+  bool remindersEnabled = false;
+  int reminderHour = 20;
+  int reminderMinute = 0;
+  String? driveAccountEmail;
+  String? lastSyncAt;
 
   // Collections (including tombstoned records for sync compatibility)
   List<TaskRecord> _tasks = [];
@@ -120,6 +128,12 @@ class HubStore extends ChangeNotifier {
           'privacyMode': privacyMode,
           'focusMinutes': focusMinutes,
           'lastBackupAt': lastBackupAt,
+          'pinHash': pinHash,
+          'remindersEnabled': remindersEnabled,
+          'reminderHour': reminderHour,
+          'reminderMinute': reminderMinute,
+          'driveAccountEmail': driveAccountEmail,
+          'lastSyncAt': lastSyncAt,
         },
         'data': {
           'tasks': _tasks.map((e) => e.toJson()).toList(),
@@ -154,6 +168,12 @@ class HubStore extends ChangeNotifier {
       privacyMode = s['privacyMode'] as bool? ?? false;
       focusMinutes = s['focusMinutes'] as int? ?? 25;
       lastBackupAt = s['lastBackupAt'] as String?;
+      pinHash = s['pinHash'] as String?;
+      remindersEnabled = s['remindersEnabled'] as bool? ?? false;
+      reminderHour = s['reminderHour'] as int? ?? 20;
+      reminderMinute = s['reminderMinute'] as int? ?? 0;
+      driveAccountEmail = s['driveAccountEmail'] as String?;
+      lastSyncAt = s['lastSyncAt'] as String?;
     }
     final d = map['data'] as Map<String, dynamic>? ?? {};
     List<T> parse<T>(String k, T Function(Map<String, dynamic>) fn) =>
@@ -1195,4 +1215,313 @@ class HubStore extends ChangeNotifier {
     syncOps = [];
     await _persist();
   }
+
+  // ---- PIN App Lock ----
+  String _hashPin(String pin) => sha256.convert(utf8.encode('do7a_hub_salt_v1:$pin')).toString();
+
+  bool get hasPin => pinHash != null && pinHash!.isNotEmpty;
+
+  bool verifyPin(String pin) => hasPin && _hashPin(pin) == pinHash;
+
+  Future<void> setPin(String pin) async {
+    pinHash = _hashPin(pin);
+    await _persist();
+  }
+
+  Future<void> clearPin() async {
+    pinHash = null;
+    await _persist();
+  }
+
+  // ---- Daily Reminders ----
+  Future<void> setReminders({required bool enabled, int? hour, int? minute}) async {
+    remindersEnabled = enabled;
+    if (hour != null) reminderHour = hour.clamp(0, 23);
+    if (minute != null) reminderMinute = minute.clamp(0, 59);
+    await _persist();
+  }
+
+  // ---- Effective-dated Fixed Recurring Rule Edits ----
+  /// Overrides a fixed monthly rule for ONE specific month without affecting any other month.
+  Future<void> editRecurringThisMonth({
+    required String seriesId,
+    required String month,
+    required String newTitle,
+    required int newAmountMinor,
+  }) async {
+    final idx = _recurringOverrides.indexWhere(
+      (o) => o.deletedAt == null && o.seriesId == seriesId && o.month == month,
+    );
+    final now = _now();
+    if (idx >= 0) {
+      final old = _recurringOverrides[idx];
+      _recurringOverrides[idx] = RecurringOverrideRecord(
+        id: old.id,
+        seriesId: old.seriesId,
+        month: old.month,
+        amountMinor: newAmountMinor,
+        title: newTitle.trim(),
+        skipped: old.skipped,
+        paid: old.paid,
+        notes: old.notes,
+        createdAt: old.createdAt,
+        updatedAt: now,
+        version: old.version + 1,
+        deviceId: deviceId,
+      );
+      _logOp('recurringOverrides', old.id, 'upsert', old.version + 1);
+    } else {
+      final ov = RecurringOverrideRecord(
+        id: _uuid.v4(),
+        seriesId: seriesId,
+        month: month,
+        amountMinor: newAmountMinor,
+        title: newTitle.trim(),
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      );
+      _recurringOverrides.add(ov);
+      _logOp('recurringOverrides', ov.id, 'upsert', ov.version);
+    }
+    await _persist();
+  }
+
+  /// Splits a recurring rule so past months keep their historical value and `fromMonth` onward uses the new value.
+  Future<void> editRecurringFromMonthForward({
+    required String ruleId,
+    required String fromMonth,
+    required String newTitle,
+    required int newAmountMinor,
+  }) async {
+    final idx = _recurringRules.indexWhere((r) => r.id == ruleId);
+    if (idx < 0) return;
+    final old = _recurringRules[idx];
+    final now = _now();
+    if (old.effectiveFromMonth.compareTo(fromMonth) >= 0) {
+      _recurringRules[idx] = RecurringFinanceRuleRecord(
+        id: old.id,
+        seriesId: old.seriesId,
+        title: newTitle.trim(),
+        type: old.type,
+        amountMinor: newAmountMinor,
+        currency: old.currency,
+        category: old.category,
+        dayOfMonth: old.dayOfMonth,
+        effectiveFromMonth: old.effectiveFromMonth,
+        endMonth: old.endMonth,
+        notes: old.notes,
+        createdAt: old.createdAt,
+        updatedAt: now,
+        version: old.version + 1,
+        deviceId: deviceId,
+      );
+      _logOp('recurringRules', old.id, 'upsert', old.version + 1);
+    } else {
+      final prevMonth = DateUtil.addMonthsISO(fromMonth, -1);
+      _recurringRules[idx] = old.copyWith(
+        endMonth: prevMonth,
+        updatedAt: now,
+        version: old.version + 1,
+      );
+      _logOp('recurringRules', old.id, 'upsert', old.version + 1);
+      final rev = RecurringFinanceRuleRecord(
+        id: _uuid.v4(),
+        seriesId: old.seriesId,
+        title: newTitle.trim(),
+        type: old.type,
+        amountMinor: newAmountMinor,
+        currency: old.currency,
+        category: old.category,
+        dayOfMonth: old.dayOfMonth,
+        effectiveFromMonth: fromMonth,
+        endMonth: old.endMonth,
+        notes: old.notes,
+        createdAt: now,
+        updatedAt: now,
+        deviceId: deviceId,
+      );
+      _recurringRules.add(rev);
+      _logOp('recurringRules', rev.id, 'upsert', rev.version);
+    }
+    await _persist();
+  }
+
+  // ---- Additional Full CRUD Helpers ----
+  Future<void> addBill({
+    required String title,
+    required int amountMinor,
+    required String dueDate,
+    String kind = 'bill',
+    int installmentsTotal = 0,
+  }) async {
+    final now = _now();
+    final b = BillRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      kind: kind,
+      amountMinor: amountMinor,
+      currency: currency,
+      dueDate: dueDate,
+      installmentsTotal: installmentsTotal,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _bills.add(b);
+    _logOp('bills', b.id, 'upsert', b.version);
+    await _persist();
+  }
+
+  Future<void> addSavingsGoal({
+    required String title,
+    required int targetMinor,
+    int savedMinor = 0,
+  }) async {
+    final now = _now();
+    final g = SavingsGoalRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      targetMinor: targetMinor,
+      savedMinor: savedMinor,
+      currency: currency,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _savingsGoals.add(g);
+    _logOp('savingsGoals', g.id, 'upsert', g.version);
+    await _persist();
+  }
+
+  Future<void> addSubject({
+    required String name,
+    String courseName = '',
+    double targetHours = 20,
+  }) async {
+    final now = _now();
+    final s = SubjectRecord(
+      id: _uuid.v4(),
+      name: name.trim(),
+      nameAr: name.trim(),
+      courseName: courseName.trim(),
+      targetHours: targetHours,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _subjects.add(s);
+    _logOp('subjects', s.id, 'upsert', s.version);
+    await _persist();
+  }
+
+  Future<void> addPlant({
+    required String name,
+    int wateringIntervalDays = 3,
+    String location = 'Home',
+  }) async {
+    final now = _now();
+    final p = PlantRecord(
+      id: _uuid.v4(),
+      name: name.trim(),
+      location: location,
+      wateringIntervalDays: wateringIntervalDays.clamp(1, 90),
+      lastWateredDate: DateUtil.todayISO(),
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _plants.add(p);
+    _logOp('plants', p.id, 'upsert', p.version);
+    await _persist();
+  }
+
+  Future<void> addMaintenance({
+    required String title,
+    required String appliance,
+    required String dueDate,
+  }) async {
+    final now = _now();
+    final m = MaintenanceRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      appliance: appliance.trim(),
+      dueDate: dueDate,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _maintenance.add(m);
+    _logOp('maintenance', m.id, 'upsert', m.version);
+    await _persist();
+  }
+
+  // ---- External App Bridge (Habit360-Personal & Do7a Finance) ----
+  Future<ImportResult> importHabit360Json(String rawJson) async {
+    final parsed = ExternalAppBridge.parseHabit360Backup(rawJson, deviceId);
+    if (parsed.error != null) return ImportResult(error: parsed.error);
+
+    var hCount = 0;
+    for (final h in parsed.habits) {
+      if (!_habits.any((x) => x.id == h.id)) {
+        _habits.add(h);
+        _logOp('habits', h.id, 'upsert', h.version);
+        hCount++;
+      }
+    }
+    var lCount = 0;
+    for (final l in parsed.logs) {
+      if (!_habitLogs.any((x) => x.id == l.id)) {
+        _habitLogs.add(l);
+        _logOp('habitLogs', l.id, 'upsert', l.version);
+        lCount++;
+      }
+    }
+    var tCount = 0;
+    for (final t in parsed.tasks) {
+      if (!_tasks.any((x) => x.id == t.id)) {
+        _tasks.add(t);
+        _logOp('tasks', t.id, 'upsert', t.version);
+        tCount++;
+      }
+    }
+    await _persist();
+    return ImportResult(habitsAdded: hCount, habitLogsAdded: lCount, tasksAdded: tCount);
+  }
+
+  Future<ImportResult> importFinanceData(String raw) async {
+    final parsed = ExternalAppBridge.parseFinanceImport(
+      raw,
+      currency: currency,
+      deviceId: deviceId,
+    );
+    if (parsed.error != null) return ImportResult(error: parsed.error);
+    var count = 0;
+    for (final tx in parsed.transactions) {
+      if (!_transactions.any((x) => x.id == tx.id)) {
+        _transactions.insert(0, tx);
+        _logOp('transactions', tx.id, 'upsert', tx.version);
+        count++;
+      }
+    }
+    await _persist();
+    return ImportResult(transactionsAdded: count);
+  }
+
+  String exportFinanceCsv() => ExternalAppBridge.toFinanceCsv(transactions);
+
+  String exportSyncOplogJson() => const JsonEncoder.withIndent('  ').convert({
+        'file': 'do7a_hub_oplog_v1.json',
+        'schemaVersion': 1,
+        'deviceId': deviceId,
+        'generatedAt': _now(),
+        'operations': syncOps.map((e) => e.toJson()).toList(),
+      });
+
+  Future<void> setDriveAccount(String? email) async {
+    driveAccountEmail = email;
+    if (email != null) lastSyncAt = _now();
+    await _persist();
+  }
 }
+
