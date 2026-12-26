@@ -8,7 +8,6 @@ import 'screens/more_modules.dart';
 import 'screens/tasks_screen.dart';
 import 'widgets/common.dart';
 import 'widgets/pin_lock.dart';
-import 'widgets/quick_add_sheet.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -149,13 +148,6 @@ class _HubShellState extends State<HubShell> {
       child: Scaffold(
       key: _scaffoldKey,
       extendBody: !wide,
-      floatingActionButton: _selectedIndex == 0
-          ? FloatingActionButton.extended(
-              onPressed: () => showGlobalQuickAdd(context, store),
-              icon: const Icon(Icons.add_rounded),
-              label: Text(store.tr('إضافة سريعة', 'Quick Add')),
-            )
-          : null,
       drawer: wide
           ? null
           : Drawer(

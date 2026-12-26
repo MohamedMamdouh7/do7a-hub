@@ -42,9 +42,11 @@ class CurvedTabHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
                 if (onOpenMenu != null) ...[
                   IconButton(
                     onPressed: onOpenMenu,
@@ -99,6 +101,7 @@ class CurvedTabHeader extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
             ),
             if (bottom != null) ...[
               const SizedBox(height: 6),

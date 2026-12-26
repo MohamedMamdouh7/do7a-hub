@@ -75,13 +75,29 @@ class MainActivity : FlutterActivity() {
                     }
 
                     "launchApp" -> {
-                        val pkg = call.argument<String>("packageName")
-                        if (pkg.isNullOrBlank()) {
-                            result.success(false)
-                            return@setMethodCallHandler
-                        }
+                        val pkg = call.argument<String>("packageName") ?: ""
+                        val keyword = call.argument<String>("keyword") ?: ""
                         try {
-                            val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                            var launchIntent: Intent? = if (pkg.isNotBlank()) {
+                                packageManager.getLaunchIntentForPackage(pkg)
+                            } else null
+
+                            if (launchIntent == null && keyword.isNotBlank()) {
+                                val probe = Intent(Intent.ACTION_MAIN).apply {
+                                    addCategory(Intent.CATEGORY_LAUNCHER)
+                                }
+                                val kwList = keyword.lowercase().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                val matches = packageManager.queryIntentActivities(probe, 0)
+                                for (ri in matches) {
+                                    val label = ri.loadLabel(packageManager).toString().lowercase()
+                                    val pName = ri.activityInfo.packageName.lowercase()
+                                    if (pName != packageName && kwList.any { label.contains(it) || pName.contains(it) }) {
+                                        launchIntent = packageManager.getLaunchIntentForPackage(ri.activityInfo.packageName)
+                                        if (launchIntent != null) break
+                                    }
+                                }
+                            }
+
                             if (launchIntent != null) {
                                 launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 startActivity(launchIntent)

@@ -49,7 +49,7 @@ class HubStore extends ChangeNotifier {
 
   // Sibling app package names for quick Launch App button
   String financeAppPkg = 'com.do7a.finance';
-  String habitsAppPkg = 'com.do7a.habit360';
+  String habitsAppPkg = 'com.personal.habittracker.my_habit_tracker';
   String cardMemoAppPkg = 'com.do7a.cardmemo';
 
   // Collections (including tombstoned records for sync compatibility)
@@ -218,7 +218,7 @@ class HubStore extends ChangeNotifier {
       showHomePinnedNotes = s['showHomePinnedNotes'] as bool? ?? true;
       showHomeConnectedApps = s['showHomeConnectedApps'] as bool? ?? true;
       financeAppPkg = s['financeAppPkg'] as String? ?? 'com.do7a.finance';
-      habitsAppPkg = s['habitsAppPkg'] as String? ?? 'com.do7a.habit360';
+      habitsAppPkg = s['habitsAppPkg'] as String? ?? 'com.personal.habittracker.my_habit_tracker';
       cardMemoAppPkg = s['cardMemoAppPkg'] as String? ?? 'com.do7a.cardmemo';
     }
     snapshots = (map['snapshots'] as List<dynamic>? ?? [])
@@ -1682,13 +1682,13 @@ class HubStore extends ChangeNotifier {
   }
 
   Future<bool> launchSiblingApp(String appKey) async {
-    final pkg = switch (appKey) {
-      'my_finance' => financeAppPkg,
-      'habits360' => habitsAppPkg,
-      'cardmemo' => cardMemoAppPkg,
-      _ => '',
+    final (pkg, kw) = switch (appKey) {
+      'my_finance' => (financeAppPkg, 'finance,my finance,do7a finance'),
+      'habits360' => (habitsAppPkg, 'habit360,habit,my_habit_tracker'),
+      'cardmemo' => (cardMemoAppPkg, 'cardmemo,card memo,lexisprint'),
+      _ => ('', ''),
     };
-    return SafSyncService.launchApp(pkg);
+    return SafSyncService.launchApp(pkg, keyword: kw);
   }
 
   Future<void> clearExternalSummary(String appKey) async {

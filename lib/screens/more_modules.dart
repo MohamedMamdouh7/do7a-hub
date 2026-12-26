@@ -1320,7 +1320,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
-                    'Do7a Hub v1.7.0+8',
+                    'Do7a Hub v1.8.0+9',
                     style: TextStyle(fontSize: 12, color: p.textMuted),
                   ),
                 ),

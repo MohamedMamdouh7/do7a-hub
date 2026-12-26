@@ -62,10 +62,13 @@ class SafSyncService {
     } catch (_) {}
   }
 
-  static Future<bool> launchApp(String packageName) async {
-    if (!isSupported || packageName.trim().isEmpty) return false;
+  static Future<bool> launchApp(String packageName, {String keyword = ''}) async {
+    if (!isSupported || (packageName.trim().isEmpty && keyword.trim().isEmpty)) return false;
     try {
-      final ok = await _channel.invokeMethod<bool>('launchApp', {'packageName': packageName.trim()});
+      final ok = await _channel.invokeMethod<bool>('launchApp', {
+        'packageName': packageName.trim(),
+        'keyword': keyword.trim(),
+      });
       return ok ?? false;
     } catch (_) {
       return false;

@@ -67,8 +67,8 @@ class HomeScreen extends StatelessWidget {
 
     final hour = DateTime.now().hour;
     final greeting = isAr
-        ? (hour < 12 ? 'صباح الخير يا محمد' : hour < 18 ? 'مساء الخير يا محمد' : 'مساء الهدوء يا محمد')
-        : (hour < 12 ? 'Good morning, Mohamed' : hour < 18 ? 'Good afternoon, Mohamed' : 'Good evening, Mohamed');
+        ? (hour < 12 ? 'صباح الخير،\nمحمد' : hour < 18 ? 'مساء الخير،\nمحمد' : 'مساء الهدوء،\nمحمد')
+        : (hour < 12 ? 'Good morning,\nMohamed' : hour < 18 ? 'Good afternoon,\nMohamed' : 'Good evening,\nMohamed');
 
     final maxScore = stats.weeklySeries.fold<int>(1, (m, e) => e.score > m ? e.score : m);
 
@@ -141,12 +141,13 @@ class HomeScreen extends StatelessWidget {
                       children: [
                         Text(
                           greeting,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
+                            height: 1.18,
                           ),
                         ),
                         const SizedBox(height: 3),
