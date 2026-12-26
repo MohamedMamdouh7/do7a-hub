@@ -3,6 +3,7 @@ import '../core/data/hub_store.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/curved_tab_header.dart';
+import '../widgets/search_and_review.dart';
 
 /// Read-only Habits dashboard powered strictly by `habits360_summary.json`
 /// synced from Habits360 via `Do7aHubSync/` (0 KB offline).
@@ -40,9 +41,22 @@ class HabitsScreen extends StatelessWidget {
         children: [
           CurvedTabHeader(
             title: store.tr('العادات', 'Habits'),
-            subtitle: store.tr('عرض فقط • إحصائيات Habits360 اليومية', 'Read-only • synced from Habits360'),
+            subtitle: store.tr('عرض فقط • Habits360', 'Read-only • Habits360'),
             onOpenMenu: onOpenMenu,
             actions: [
+              IconButton(
+                tooltip: store.tr('فتح Habits360', 'Open Habits360'),
+                onPressed: () async {
+                  final ok = await store.launchSiblingApp('habits360');
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(store.tr('اضبط اسم حزمة Habits360 من الإعدادات', 'Configure Habits360 package in Settings'))),
+                    );
+                  }
+                },
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: const Icon(Icons.open_in_new_rounded),
+              ),
               IconButton(
                 tooltip: store.tr('مزامنة الآن', 'Sync Now'),
                 onPressed: syncNow,
@@ -209,6 +223,14 @@ class HabitsScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
+            SnapshotTrendCard(
+              title: store.tr('تطور نسبة الإنجاز', 'Completion % Trend'),
+              snapshots: store.snapshots,
+              valueSelector: (s) => s.habitsCompletionPct,
+              color: p.primaryAccent,
+              unit: '%',
+            ),
+            const SizedBox(height: 10),
             Card(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),

@@ -38,6 +38,19 @@ class HubStore extends ChangeNotifier {
   MyFinanceSummary? myFinanceSummary;
   Habits360Summary? habits360Summary;
   CardMemoSummary? cardMemoSummary;
+  List<HubDailySnapshot> snapshots = [];
+
+  // Home customization toggles
+  bool showHomeMetrics = true;
+  bool showHomeWeeklyChart = true;
+  bool showHomeTodayTasks = true;
+  bool showHomePinnedNotes = true;
+  bool showHomeConnectedApps = true;
+
+  // Sibling app package names for quick Launch App button
+  String financeAppPkg = 'com.do7a.finance';
+  String habitsAppPkg = 'com.do7a.habit360';
+  String cardMemoAppPkg = 'com.do7a.cardmemo';
 
   // Collections (including tombstoned records for sync compatibility)
   List<TaskRecord> _tasks = [];
@@ -144,12 +157,21 @@ class HubStore extends ChangeNotifier {
           'driveAccountEmail': driveAccountEmail,
           'lastSyncAt': lastSyncAt,
           'syncFolderName': syncFolderName,
+          'showHomeMetrics': showHomeMetrics,
+          'showHomeWeeklyChart': showHomeWeeklyChart,
+          'showHomeTodayTasks': showHomeTodayTasks,
+          'showHomePinnedNotes': showHomePinnedNotes,
+          'showHomeConnectedApps': showHomeConnectedApps,
+          'financeAppPkg': financeAppPkg,
+          'habitsAppPkg': habitsAppPkg,
+          'cardMemoAppPkg': cardMemoAppPkg,
         },
         'externalSummaries': {
           'my_finance': myFinanceSummary?.toJson(),
           'habits360': habits360Summary?.toJson(),
           'cardmemo': cardMemoSummary?.toJson(),
         },
+        'snapshots': snapshots.map((e) => e.toJson()).toList(),
         'data': {
           'tasks': _tasks.map((e) => e.toJson()).toList(),
           'goals': _goals.map((e) => e.toJson()).toList(),
@@ -190,7 +212,18 @@ class HubStore extends ChangeNotifier {
       driveAccountEmail = s['driveAccountEmail'] as String?;
       lastSyncAt = s['lastSyncAt'] as String?;
       syncFolderName = s['syncFolderName'] as String? ?? 'Do7aHubSync';
+      showHomeMetrics = s['showHomeMetrics'] as bool? ?? true;
+      showHomeWeeklyChart = s['showHomeWeeklyChart'] as bool? ?? true;
+      showHomeTodayTasks = s['showHomeTodayTasks'] as bool? ?? true;
+      showHomePinnedNotes = s['showHomePinnedNotes'] as bool? ?? true;
+      showHomeConnectedApps = s['showHomeConnectedApps'] as bool? ?? true;
+      financeAppPkg = s['financeAppPkg'] as String? ?? 'com.do7a.finance';
+      habitsAppPkg = s['habitsAppPkg'] as String? ?? 'com.do7a.habit360';
+      cardMemoAppPkg = s['cardMemoAppPkg'] as String? ?? 'com.do7a.cardmemo';
     }
+    snapshots = (map['snapshots'] as List<dynamic>? ?? [])
+        .map((e) => HubDailySnapshot.fromJson(e as Map<String, dynamic>))
+        .toList();
     final ext = map['externalSummaries'] as Map<String, dynamic>?;
     if (ext != null) {
       if (ext['my_finance'] is Map<String, dynamic>) {
@@ -1566,6 +1599,7 @@ class HubStore extends ChangeNotifier {
           return const SummaryApplyResult(status: 'unchanged', app: 'my_finance');
         }
         myFinanceSummary = s;
+        _recordSnapshot(DateUtil.todayISO(), financeNetMinor: s.netBalanceMinor);
         lastSyncAt = _now();
         await _persist();
         return const SummaryApplyResult(status: 'updated', app: 'my_finance');
@@ -1575,6 +1609,7 @@ class HubStore extends ChangeNotifier {
           return const SummaryApplyResult(status: 'unchanged', app: 'habits360');
         }
         habits360Summary = s;
+        _recordSnapshot(s.date.isNotEmpty ? s.date : DateUtil.todayISO(), habitsCompletionPct: s.completionPct);
         lastSyncAt = _now();
         await _persist();
         return const SummaryApplyResult(status: 'updated', app: 'habits360');
@@ -1584,6 +1619,7 @@ class HubStore extends ChangeNotifier {
           return const SummaryApplyResult(status: 'unchanged', app: 'cardmemo');
         }
         cardMemoSummary = s;
+        _recordSnapshot(s.date.isNotEmpty ? s.date : DateUtil.todayISO(), cardMemoWords: s.wordsToday);
         lastSyncAt = _now();
         await _persist();
         return const SummaryApplyResult(status: 'updated', app: 'cardmemo');
@@ -1592,6 +1628,67 @@ class HubStore extends ChangeNotifier {
     } catch (e) {
       return SummaryApplyResult(status: 'invalid', message: 'Invalid JSON: $e');
     }
+  }
+
+  void _recordSnapshot(
+    String date, {
+    int? financeNetMinor,
+    int? habitsCompletionPct,
+    int? cardMemoWords,
+  }) {
+    final idx = snapshots.indexWhere((s) => s.date == date);
+    if (idx >= 0) {
+      snapshots[idx] = snapshots[idx].copyWith(
+        financeNetMinor: financeNetMinor,
+        habitsCompletionPct: habitsCompletionPct,
+        cardMemoWords: cardMemoWords,
+      );
+    } else {
+      snapshots.add(HubDailySnapshot(
+        date: date,
+        financeNetMinor: financeNetMinor,
+        habitsCompletionPct: habitsCompletionPct,
+        cardMemoWords: cardMemoWords,
+      ));
+      snapshots.sort((a, b) => a.date.compareTo(b.date));
+      if (snapshots.length > 30) {
+        snapshots = snapshots.sublist(snapshots.length - 30);
+      }
+    }
+  }
+
+  Future<void> setHomeWidgetVisibility({
+    bool? metrics,
+    bool? weeklyChart,
+    bool? todayTasks,
+    bool? pinnedNotes,
+    bool? connectedApps,
+  }) async {
+    if (metrics != null) showHomeMetrics = metrics;
+    if (weeklyChart != null) showHomeWeeklyChart = weeklyChart;
+    if (todayTasks != null) showHomeTodayTasks = todayTasks;
+    if (pinnedNotes != null) showHomePinnedNotes = pinnedNotes;
+    if (connectedApps != null) showHomeConnectedApps = connectedApps;
+    await _persist();
+  }
+
+  Future<void> setSiblingPackage(String appKey, String pkg) async {
+    final clean = pkg.trim();
+    if (clean.isEmpty) return;
+    if (appKey == 'my_finance') financeAppPkg = clean;
+    if (appKey == 'habits360') habitsAppPkg = clean;
+    if (appKey == 'cardmemo') cardMemoAppPkg = clean;
+    await _persist();
+  }
+
+  Future<bool> launchSiblingApp(String appKey) async {
+    final pkg = switch (appKey) {
+      'my_finance' => financeAppPkg,
+      'habits360' => habitsAppPkg,
+      'cardmemo' => cardMemoAppPkg,
+      _ => '',
+    };
+    return SafSyncService.launchApp(pkg);
   }
 
   Future<void> clearExternalSummary(String appKey) async {

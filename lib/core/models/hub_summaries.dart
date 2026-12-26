@@ -203,3 +203,45 @@ class SummaryApplyResult {
 
   bool get isOk => status != 'invalid';
 }
+
+/// Lightweight daily snapshot recorded whenever a sibling app sends updated stats (kept up to 30 days).
+class HubDailySnapshot {
+  const HubDailySnapshot({
+    required this.date,
+    this.financeNetMinor,
+    this.habitsCompletionPct,
+    this.cardMemoWords,
+  });
+
+  final String date; // YYYY-MM-DD
+  final int? financeNetMinor;
+  final int? habitsCompletionPct;
+  final int? cardMemoWords;
+
+  HubDailySnapshot copyWith({
+    int? financeNetMinor,
+    int? habitsCompletionPct,
+    int? cardMemoWords,
+  }) =>
+      HubDailySnapshot(
+        date: date,
+        financeNetMinor: financeNetMinor ?? this.financeNetMinor,
+        habitsCompletionPct: habitsCompletionPct ?? this.habitsCompletionPct,
+        cardMemoWords: cardMemoWords ?? this.cardMemoWords,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'financeNetMinor': financeNetMinor,
+        'habitsCompletionPct': habitsCompletionPct,
+        'cardMemoWords': cardMemoWords,
+      };
+
+  factory HubDailySnapshot.fromJson(Map<String, dynamic> j) => HubDailySnapshot(
+        date: (j['date'] ?? '').toString(),
+        financeNetMinor: (j['financeNetMinor'] as num?)?.toInt(),
+        habitsCompletionPct: (j['habitsCompletionPct'] as num?)?.toInt(),
+        cardMemoWords: (j['cardMemoWords'] as num?)?.toInt(),
+      );
+}
+

@@ -150,10 +150,13 @@ class _HubShellState extends State<HubShell> {
       key: _scaffoldKey,
       extendBody: !wide,
       floatingActionButton: _selectedIndex == 0
-          ? FloatingActionButton.extended(
-              onPressed: () => showGlobalQuickAdd(context, store),
-              icon: const Icon(Icons.add_rounded),
-              label: Text(store.tr('إضافة سريعة', 'Quick Add')),
+          ? Padding(
+              padding: EdgeInsets.only(bottom: wide ? 0 : 84),
+              child: FloatingActionButton.extended(
+                onPressed: () => showGlobalQuickAdd(context, store),
+                icon: const Icon(Icons.add_rounded),
+                label: Text(store.tr('إضافة سريعة', 'Quick Add')),
+              ),
             )
           : null,
       drawer: wide

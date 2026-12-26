@@ -7,6 +7,7 @@ import '../core/utils/money.dart';
 import '../core/utils/progress_stats.dart';
 import '../widgets/common.dart';
 import '../widgets/connected_apps_card.dart';
+import '../widgets/search_and_review.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -99,12 +100,26 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    onPressed: () => showGlobalSearchSheet(context, store, onNavigate: onNavigateIndex),
+                    tooltip: store.tr('بحث شامل', 'Global Search'),
+                    icon: const Icon(Icons.search_rounded, color: Colors.white),
+                    style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.10)),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    onPressed: () => showWeeklyReviewSheet(context, store),
+                    tooltip: store.tr('المراجعة الأسبوعية', 'Weekly Review'),
+                    icon: const Icon(Icons.bar_chart_rounded, color: Colors.white),
+                    style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.10)),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
                     onPressed: onOpenTimer,
                     tooltip: store.tr('مؤقت التركيز', 'Focus Timer'),
                     icon: const Icon(Icons.timer_outlined, color: Colors.white),
                     style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.10)),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                   IconButton(
                     onPressed: store.togglePrivacy,
                     tooltip: store.tr('وضع الخصوصية', 'Privacy Mode'),
@@ -114,19 +129,9 @@ class HomeScreen extends StatelessWidget {
                     ),
                     style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.10)),
                   ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    onPressed: store.toggleLanguage,
-                    tooltip: 'AR / EN',
-                    icon: Text(
-                      isAr ? 'EN' : 'ع',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
-                    ),
-                    style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.10)),
-                  ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
@@ -137,7 +142,7 @@ class HomeScreen extends StatelessWidget {
                           greeting,
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 24,
+                            fontSize: 23,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -148,54 +153,24 @@ class HomeScreen extends StatelessWidget {
                               : '${todayTasks.length} tasks left • $dueCards cards due',
                           style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13),
                         ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: p.tealAccent.withValues(alpha: 0.22),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: p.tealAccent.withValues(alpha: 0.5)),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.45)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.local_fire_department_rounded, size: 15, color: Colors.orangeAccent),
+                              const SizedBox(width: 4),
+                              Text(
+                                store.tr('سلسلة $displayStreak يوم', '$displayStreak day streak'),
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
                               ),
-                              child: Text(
-                                'LVL ${stats.level}',
-                                style: TextStyle(
-                                  color: p.tealAccent,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.orange.withValues(alpha: 0.20),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.local_fire_department_rounded, size: 13, color: Colors.orangeAccent),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    '${displayStreak}d',
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: stats.xpInLevel / stats.xpPerLevel,
-                            minHeight: 6,
-                            backgroundColor: Colors.white.withValues(alpha: 0.16),
-                            valueColor: AlwaysStoppedAnimation(p.tealAccent),
+                            ],
                           ),
                         ),
                       ],
@@ -232,6 +207,7 @@ class HomeScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Quick Metrics 2x2 (powered live by My Finance, Habits360, CardMemo & Tasks)
+              if (store.showHomeMetrics) ...[
               Row(
                 children: [
                   Expanded(
@@ -285,8 +261,10 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
-
               const SizedBox(height: 18),
+              ],
+
+              if (store.showHomeWeeklyChart) ...[
               SectionHeader(title: store.tr('نشاط آخر 7 أيام', 'Last 7 Days Activity')),
               Card(
                 child: Padding(
@@ -335,8 +313,9 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              ],
 
-              if (todayTasks.isNotEmpty) ...[
+              if (store.showHomeTodayTasks && todayTasks.isNotEmpty) ...[
                 const SizedBox(height: 18),
                 SectionHeader(
                   title: store.tr('مهام اليوم', 'Today\'s Tasks'),
@@ -371,7 +350,7 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
 
-              if (pinnedNotes.isNotEmpty) ...[
+              if (store.showHomePinnedNotes && pinnedNotes.isNotEmpty) ...[
                 const SizedBox(height: 18),
                 SectionHeader(title: store.tr('ملاحظات مثبتة', 'Pinned Notes')),
                 ...pinnedNotes.map((n) => Padding(
@@ -393,11 +372,13 @@ class HomeScreen extends StatelessWidget {
               ],
 
               // Compact Connected Apps strip moved to the bottom as requested.
-              const SizedBox(height: 18),
-              ConnectedAppsSection(
-                store: store,
-                onOpenSettings: () => onNavigateIndex(8),
-              ),
+              if (store.showHomeConnectedApps) ...[
+                const SizedBox(height: 18),
+                ConnectedAppsSection(
+                  store: store,
+                  onOpenSettings: () => onNavigateIndex(8),
+                ),
+              ],
 
               if (store.isEmptyData && extFin == null && extHab == null) ...[
                 const SizedBox(height: 18),

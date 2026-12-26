@@ -4,6 +4,7 @@ import '../core/theme/app_theme.dart';
 import '../core/utils/money.dart';
 import '../widgets/common.dart';
 import '../widgets/curved_tab_header.dart';
+import '../widgets/search_and_review.dart';
 
 /// Read-only Finance dashboard powered strictly by `my_finance_summary.json`
 /// synced from My Finance via `Do7aHubSync/` (0 KB offline).
@@ -44,9 +45,22 @@ class FinanceScreen extends StatelessWidget {
         children: [
           CurvedTabHeader(
             title: store.tr('المالية', 'Finance'),
-            subtitle: store.tr('عرض فقط • بيانات My Finance الموحدة', 'Read-only • synced from My Finance'),
+            subtitle: store.tr('عرض فقط • My Finance', 'Read-only • My Finance'),
             onOpenMenu: onOpenMenu,
             actions: [
+              IconButton(
+                tooltip: store.tr('فتح My Finance', 'Open My Finance'),
+                onPressed: () async {
+                  final ok = await store.launchSiblingApp('my_finance');
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(store.tr('اضبط اسم حزمة My Finance من الإعدادات', 'Configure My Finance package in Settings'))),
+                    );
+                  }
+                },
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: const Icon(Icons.open_in_new_rounded),
+              ),
               IconButton(
                 tooltip: store.tr('مزامنة الآن', 'Sync Now'),
                 onPressed: syncNow,
@@ -213,6 +227,14 @@ class FinanceScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
+            SnapshotTrendCard(
+              title: store.tr('تطور صافي الرصيد', 'Net Balance Trend'),
+              snapshots: store.snapshots,
+              valueSelector: (s) => s.financeNetMinor != null ? s.financeNetMinor! ~/ 100 : null,
+              color: p.tealAccent,
+              unit: ' ${fin.currency}',
+            ),
+            const SizedBox(height: 10),
             Card(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),

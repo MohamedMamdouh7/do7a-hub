@@ -160,10 +160,13 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     }).toList();
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _tabs.index == 0 ? _showAddTask() : _showAddGoal(),
-        icon: const Icon(Icons.add_rounded),
-        label: Text(store.tr('إضافة', 'Add')),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
+        child: FloatingActionButton.extended(
+          onPressed: () => _tabs.index == 0 ? _showAddTask() : _showAddGoal(),
+          icon: const Icon(Icons.add_rounded),
+          label: Text(store.tr('إضافة', 'Add')),
+        ),
       ),
       body: Column(
         children: [

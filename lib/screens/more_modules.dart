@@ -5,6 +5,7 @@ import '../core/theme/app_theme.dart';
 import '../core/utils/money.dart';
 import '../widgets/common.dart';
 import '../widgets/curved_tab_header.dart';
+import '../widgets/search_and_review.dart';
 
 // ---------------------------------------------------------------------------
 // 5. Learning Hub (Subjects, Study Sessions, SM-2 Flashcards)
@@ -92,10 +93,13 @@ class _LearningScreenState extends State<LearningScreen> {
     final dueCards = store.flashcards.where((c) => c.nextReviewDate.compareTo(today) <= 0).toList();
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddSubject,
-        icon: const Icon(Icons.add_rounded),
-        label: Text(store.tr('مادة', 'Subject')),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
+        child: FloatingActionButton.extended(
+          onPressed: _showAddSubject,
+          icon: const Icon(Icons.add_rounded),
+          label: Text(store.tr('مادة', 'Subject')),
+        ),
       ),
       body: Column(
         children: [
@@ -104,6 +108,19 @@ class _LearningScreenState extends State<LearningScreen> {
             subtitle: store.tr('المسارات، البطاقات وقراءات الإنجليزي', 'Tracks, SM-2 cards & English readings'),
             onOpenMenu: widget.onOpenMenu,
             actions: [
+              IconButton(
+                tooltip: store.tr('فتح CardMemo', 'Open CardMemo'),
+                onPressed: () async {
+                  final ok = await store.launchSiblingApp('cardmemo');
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(store.tr('اضبط اسم حزمة CardMemo من الإعدادات', 'Configure CardMemo package in Settings'))),
+                    );
+                  }
+                },
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: const Icon(Icons.open_in_new_rounded),
+              ),
               IconButton(
                 tooltip: store.tr('بطاقة جديدة', 'New Flashcard'),
                 onPressed: _showAddCard,
@@ -191,6 +208,16 @@ class _LearningScreenState extends State<LearningScreen> {
               ),
             );
           }(),
+          if (store.snapshots.any((s) => s.cardMemoWords != null)) ...[
+            SnapshotTrendCard(
+              title: store.tr('تطور كلمات الإنجليزي', 'English Words Trend'),
+              snapshots: store.snapshots,
+              valueSelector: (s) => s.cardMemoWords,
+              color: p.warning,
+              unit: store.tr(' كلمة', 'w'),
+            ),
+            const SizedBox(height: 12),
+          ],
           SectionHeader(
             title: '${store.tr('مراجعة البطاقات (SM-2)', 'Flashcards Review (SM-2)')} (${dueCards.length})',
             trailing: IconButton(icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _showAddCard),
@@ -408,10 +435,13 @@ class _KnowledgeScreenState extends State<KnowledgeScreen> {
         .toList();
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddNote,
-        icon: const Icon(Icons.note_add_rounded),
-        label: Text(store.tr('ملاحظة', 'Note')),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
+        child: FloatingActionButton.extended(
+          onPressed: _showAddNote,
+          icon: const Icon(Icons.note_add_rounded),
+          label: Text(store.tr('ملاحظة', 'Note')),
+        ),
       ),
       body: Column(
         children: [
@@ -709,7 +739,9 @@ class CalendarScreen extends StatelessWidget {
     items.sort((a, b) => a.date.compareTo(b.date));
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
+        child: FloatingActionButton.extended(
         onPressed: () async {
           final titleCtrl = TextEditingController();
           final timeCtrl = TextEditingController(text: '18:00');
@@ -742,6 +774,7 @@ class CalendarScreen extends StatelessWidget {
         },
         icon: const Icon(Icons.add_rounded),
         label: Text(store.tr('موعد', 'Event')),
+      ),
       ),
       body: Column(
         children: [
@@ -949,6 +982,43 @@ class SettingsScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
               children: [
+          SectionHeader(title: store.tr('تخصيص شاشة الهوم', 'Customize Home Screen')),
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: Text(store.tr('المربعات السريعة (2x2)', 'Quick Metrics (2x2)')),
+                  value: store.showHomeMetrics,
+                  onChanged: (v) => store.setHomeWidgetVisibility(metrics: v),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(store.tr('رسم نشاط آخر 7 أيام', 'Last 7 Days Activity')),
+                  value: store.showHomeWeeklyChart,
+                  onChanged: (v) => store.setHomeWidgetVisibility(weeklyChart: v),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(store.tr('مهام اليوم', "Today's Tasks")),
+                  value: store.showHomeTodayTasks,
+                  onChanged: (v) => store.setHomeWidgetVisibility(todayTasks: v),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(store.tr('الملاحظات المثبتة', 'Pinned Notes')),
+                  value: store.showHomePinnedNotes,
+                  onChanged: (v) => store.setHomeWidgetVisibility(pinnedNotes: v),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  title: Text(store.tr('شريط التطبيقات المرتبطة', 'Connected Apps Strip')),
+                  value: store.showHomeConnectedApps,
+                  onChanged: (v) => store.setHomeWidgetVisibility(connectedApps: v),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           SectionHeader(title: store.tr('المظهر والثيمات (مستوحى من Habit360)', 'Appearance (Habit360 5 Themes)')),
           Card(
             child: Padding(
@@ -1270,7 +1340,7 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              'Do7a Hub v1.5.0+6 • Android & Web Ready',
+              'Do7a Hub v1.6.0+7 • Android & Web Ready',
               style: TextStyle(fontSize: 12, color: p.textMuted),
             ),
           ),

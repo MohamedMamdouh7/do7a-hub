@@ -61,4 +61,14 @@ class SafSyncService {
       await _channel.invokeMethod<bool>('clearFolder');
     } catch (_) {}
   }
+
+  static Future<bool> launchApp(String packageName) async {
+    if (!isSupported || packageName.trim().isEmpty) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('launchApp', {'packageName': packageName.trim()});
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }
