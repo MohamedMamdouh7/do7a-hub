@@ -873,6 +873,24 @@ class HomeMgmtScreen extends StatelessWidget {
   final HubStore store;
   final VoidCallback onOpenMenu;
 
+  Future<void> _shareShoppingList(BuildContext context) async {
+    final pending = store.shoppingItems.where((i) => !i.checked).toList();
+    final buf = StringBuffer()..writeln(store.tr('🛒 قائمة المشتريات — Do7a Hub', '🛒 Shopping List — Do7a Hub'));
+    if (pending.isEmpty) {
+      buf.writeln(store.tr('• لا توجد أغراض متبقية حالياً.', '• Nothing left to buy.'));
+    } else {
+      for (final item in pending) {
+        buf.writeln('☐ ${item.name}${item.quantity.isNotEmpty ? ' (${item.quantity})' : ''}');
+      }
+    }
+    await Clipboard.setData(ClipboardData(text: buf.toString()));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(store.tr('تم نسخ قائمة المشتريات للمشاركة', 'Shopping list copied'))),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -882,13 +900,21 @@ class HomeMgmtScreen extends StatelessWidget {
       body: Column(
         children: [
           CurvedTabHeader(
-            title: store.tr('المنزل', 'Home'),
+            title: store.tr('شؤون البيت', 'Household'),
             subtitle: store.tr('النباتات، المشتريات والصيانة الدورية', 'Plants, shopping & maintenance'),
             onOpenMenu: onOpenMenu,
+            actions: [
+              IconButton(
+                tooltip: store.tr('مشاركة قائمة المشتريات', 'Share Shopping List'),
+                onPressed: () => _shareShoppingList(context),
+                style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.12)),
+                icon: const Icon(Icons.share_rounded),
+              ),
+            ],
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 150),
               children: [
           SectionHeader(
             title: store.tr('النباتات والري', 'Plants & Watering'),
@@ -955,28 +981,38 @@ class HomeMgmtScreen extends StatelessWidget {
           const SizedBox(height: 16),
           SectionHeader(
             title: store.tr('قائمة المشتريات', 'Shopping List'),
-            trailing: IconButton(
-              icon: const Icon(Icons.add_circle_outline_rounded),
-              onPressed: () async {
-                final ctrl = TextEditingController();
-                await showDialog<void>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: Text(store.tr('إضافة غرض', 'Add item')),
-                    content: TextField(controller: ctrl, autofocus: true),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
-                      FilledButton(
-                        onPressed: () {
-                          if (ctrl.text.trim().isNotEmpty) store.addShoppingItem(ctrl.text);
-                          Navigator.pop(ctx);
-                        },
-                        child: Text(store.tr('إضافة', 'Add')),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: store.tr('نسخ للمشاركة', 'Copy to share'),
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  onPressed: () => _shareShoppingList(context),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add_circle_outline_rounded),
+                  onPressed: () async {
+                    final ctrl = TextEditingController();
+                    await showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text(store.tr('إضافة غرض', 'Add item')),
+                        content: TextField(controller: ctrl, autofocus: true),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+                          FilledButton(
+                            onPressed: () {
+                              if (ctrl.text.trim().isNotEmpty) store.addShoppingItem(ctrl.text);
+                              Navigator.pop(ctx);
+                            },
+                            child: Text(store.tr('إضافة', 'Add')),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ],
             ),
           ),
           ...store.shoppingItems.map((item) => Padding(
@@ -1060,104 +1096,260 @@ class HomeMgmtScreen extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// 8. Calendar
+// 8. Calendar (Interactive Monthly Grid + Agenda)
 // ---------------------------------------------------------------------------
-class CalendarScreen extends StatelessWidget {
+class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key, required this.store, required this.onOpenMenu});
   final HubStore store;
   final VoidCallback onOpenMenu;
 
   @override
+  State<CalendarScreen> createState() => _CalendarScreenState();
+}
+
+class _CalendarScreenState extends State<CalendarScreen> {
+  late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  String? _selectedDayIso;
+
+  String _isoFor(int year, int month, int day) =>
+      '$year-${month.toString().padLeft(2, '0')}-${day.toString().padLeft(2, '0')}';
+
+  @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final store = widget.store;
+    final todayIso = DateUtil.todayISO();
+
     final items = <({String date, String title, String tag, Color color})>[];
     for (final e in store.events) {
-      items.add((date: e.date, title: e.time.isNotEmpty ? '${e.time} • ${e.title}' : e.title, tag: 'Event', color: p.primaryAccent));
+      items.add((date: e.date, title: e.time.isNotEmpty ? '${e.time} • ${e.title}' : e.title, tag: store.tr('موعد', 'Event'), color: p.primaryAccent));
     }
     for (final t in store.tasks.where((t) => !t.completed && t.dueDate.isNotEmpty)) {
-      items.add((date: t.dueDate, title: t.title, tag: 'Task', color: p.tealAccent));
+      items.add((date: t.dueDate, title: t.title, tag: store.tr('مهمة', 'Task'), color: p.tealAccent));
     }
     for (final b in store.bills.where((b) => !b.paid)) {
-      items.add((date: b.dueDate, title: b.title, tag: 'Bill', color: p.warning));
+      items.add((date: b.dueDate, title: b.title, tag: store.tr('فاتورة', 'Bill'), color: p.warning));
     }
     items.sort((a, b) => a.date.compareTo(b.date));
+
+    final filtered = _selectedDayIso == null
+        ? items
+        : items.where((it) => it.date == _selectedDayIso).toList();
+
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    final firstWeekdayOffset = DateTime(_month.year, _month.month, 1).weekday % 7; // Sun=0
+
+    final dotMap = <String, Set<Color>>{};
+    for (final it in items) {
+      dotMap.putIfAbsent(it.date, () => <Color>{}).add(it.color);
+    }
 
     return Scaffold(
       floatingActionButton: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
         child: FloatingActionButton.extended(
-        onPressed: () async {
-          final titleCtrl = TextEditingController();
-          final timeCtrl = TextEditingController(text: '18:00');
-          await showDialog<void>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: Text(store.tr('موعد جديد', 'New Event')),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(controller: titleCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('العنوان', 'Title'))),
-                  const SizedBox(height: 8),
-                  TextField(controller: timeCtrl, decoration: InputDecoration(labelText: store.tr('الوقت (HH:MM)', 'Time (HH:MM)'))),
+          onPressed: () async {
+            final titleCtrl = TextEditingController();
+            final timeCtrl = TextEditingController(text: '18:00');
+            final targetDate = _selectedDayIso ?? todayIso;
+            await showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text('${store.tr('موعد جديد', 'New Event')} • $targetDate'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(controller: titleCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('العنوان', 'Title'))),
+                    const SizedBox(height: 8),
+                    TextField(controller: timeCtrl, decoration: InputDecoration(labelText: store.tr('الوقت (HH:MM)', 'Time (HH:MM)'))),
+                  ],
+                ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+                  FilledButton(
+                    onPressed: () {
+                      if (titleCtrl.text.trim().isNotEmpty) {
+                        store.addEvent(title: titleCtrl.text, date: targetDate, time: timeCtrl.text);
+                      }
+                      Navigator.pop(ctx);
+                    },
+                    child: Text(store.tr('حفظ', 'Save')),
+                  ),
                 ],
               ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(store.tr('إلغاء', 'Cancel'))),
-                FilledButton(
-                  onPressed: () {
-                    if (titleCtrl.text.trim().isNotEmpty) {
-                      store.addEvent(title: titleCtrl.text, date: DateUtil.todayISO(), time: timeCtrl.text);
-                    }
-                    Navigator.pop(ctx);
-                  },
-                  child: Text(store.tr('حفظ', 'Save')),
-                ),
-              ],
-            ),
-          );
-        },
-        icon: const Icon(Icons.add_rounded),
-        label: Text(store.tr('موعد', 'Event')),
-      ),
+            );
+          },
+          icon: const Icon(Icons.add_rounded),
+          label: Text(store.tr('موعد', 'Event')),
+        ),
       ),
       body: Column(
         children: [
           CurvedTabHeader(
             title: store.tr('التقويم', 'Calendar'),
-            subtitle: store.tr('المواعيد، المهام والفواتير القادمة', 'Events, tasks & upcoming bills'),
-            onOpenMenu: onOpenMenu,
+            subtitle: store.tr('عرض شهري، المواعيد والفواتير', 'Monthly grid, events & bills'),
+            onOpenMenu: widget.onOpenMenu,
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
-              children: items.isEmpty
-            ? [
-                EmptyStateCard(
-                  icon: Icons.calendar_month_rounded,
-                  title: store.tr('التقويم فارغ حالياً', 'Calendar is clear'),
-                  subtitle: store.tr('تظهر هنا تلقائياً المهام والفواتير والمواعيد القادمة.',
-                      'Upcoming tasks, bills, and events appear here automatically.'),
-                ),
-              ]
-            : items.map((it) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    child: ListTile(
-                      leading: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(color: it.color, shape: BoxShape.circle),
-                      ),
-                      title: Text(it.title, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
-                      subtitle: Text(it.date, style: TextStyle(color: p.textSecondary, fontSize: 12)),
-                      trailing: Chip(
-                        label: Text(it.tag, style: const TextStyle(fontSize: 10)),
-                        padding: EdgeInsets.zero,
-                      ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 172),
+              children: [
+                // Interactive Monthly Calendar Grid
+                Card(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.chevron_left_rounded),
+                              onPressed: () => setState(() {
+                                _month = DateTime(_month.year, _month.month - 1);
+                              }),
+                            ),
+                            Text(
+                              '${_month.year} / ${_month.month.toString().padLeft(2, '0')}',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.textPrimary),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.chevron_right_rounded),
+                              onPressed: () => setState(() {
+                                _month = DateTime(_month.year, _month.month + 1);
+                              }),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: (store.isAr
+                                  ? const ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س']
+                                  : const ['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+                              .map((d) => Expanded(
+                                    child: Center(
+                                      child: Text(d, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: p.textMuted)),
+                                    ),
+                                  ))
+                              .toList(),
+                        ),
+                        const SizedBox(height: 6),
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 7,
+                            mainAxisSpacing: 4,
+                            crossAxisSpacing: 4,
+                          ),
+                          itemCount: firstWeekdayOffset + daysInMonth,
+                          itemBuilder: (ctx, i) {
+                            if (i < firstWeekdayOffset) return const SizedBox.shrink();
+                            final day = i - firstWeekdayOffset + 1;
+                            final iso = _isoFor(_month.year, _month.month, day);
+                            final isToday = iso == todayIso;
+                            final isSelected = iso == _selectedDayIso;
+                            final dots = dotMap[iso] ?? const <Color>{};
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(() => _selectedDayIso = isSelected ? null : iso),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? p.tealAccent
+                                      : isToday
+                                          ? p.tealAccent.withValues(alpha: 0.16)
+                                          : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      '$day',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: (isToday || isSelected) ? FontWeight.w800 : FontWeight.w500,
+                                        color: isSelected
+                                            ? const Color(0xFF04261F)
+                                            : isToday
+                                                ? p.tealAccent
+                                                : p.textPrimary,
+                                      ),
+                                    ),
+                                    if (dots.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: dots.take(3).map((c) => Container(
+                                                width: 4,
+                                                height: 4,
+                                                margin: const EdgeInsets.symmetric(horizontal: 1),
+                                                decoration: BoxDecoration(
+                                                  color: isSelected ? const Color(0xFF04261F) : c,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              )).toList(),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
-                )).toList(),
-      ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _selectedDayIso == null
+                            ? store.tr('كل المواعيد القادمة', 'All Upcoming')
+                            : '${store.tr('مواعيد يوم', 'Items on')} $_selectedDayIso',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.textPrimary),
+                      ),
+                    ),
+                    if (_selectedDayIso != null)
+                      TextButton(
+                        onPressed: () => setState(() => _selectedDayIso = null),
+                        child: Text(store.tr('عرض الكل', 'Show all')),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (filtered.isEmpty)
+                  EmptyStateCard(
+                    icon: Icons.calendar_month_rounded,
+                    title: store.tr('لا توجد عناصر في هذا اليوم', 'Nothing scheduled'),
+                    subtitle: store.tr('اضغط زر موعد لإضافة حدث جديد.', 'Tap Event below to add something.'),
+                  )
+                else
+                  ...filtered.map((it) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Card(
+                          child: ListTile(
+                            leading: Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(color: it.color, shape: BoxShape.circle),
+                            ),
+                            title: Text(it.title, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+                            subtitle: Text(it.date, style: TextStyle(color: p.textSecondary, fontSize: 12)),
+                            trailing: Chip(
+                              label: Text(it.tag, style: const TextStyle(fontSize: 10)),
+                              padding: EdgeInsets.zero,
+                            ),
+                          ),
+                        ),
+                      )),
+              ],
+            ),
           ),
         ],
       ),
@@ -1318,14 +1510,55 @@ class SettingsScreen extends StatelessWidget {
       body: Column(
         children: [
           CurvedTabHeader(
-            title: store.tr('المزيد', 'More'),
-            subtitle: store.tr('الأدوات، الربط، التخصيص والأمان', 'Tools, sync, layout & security'),
+            title: store.tr('الإعدادات', 'Settings'),
+            subtitle: store.tr('المظهر، المزامنة، التخصيص والأمان', 'Theme, sync, layout & security'),
             onOpenMenu: onOpenMenu,
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 115),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 150),
               children: [
+                // 0. Quick Status Overview Card
+                () {
+                  final connectedCount = [
+                    store.myFinanceSummary,
+                    store.habits360Summary,
+                    store.cardMemoSummary,
+                    store.do7aKnowledgeSummary,
+                  ].where((e) => e != null).length;
+                  final totalRecords = store.tasks.length +
+                      store.goals.length +
+                      store.subjects.length +
+                      store.notes.length +
+                      store.events.length;
+                  final lastSyncLabel = store.lastSyncAt != null && store.lastSyncAt!.length >= 16
+                      ? store.lastSyncAt!.substring(5, 16).replaceAll('T', ' ')
+                      : '—';
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          p.tealAccent.withValues(alpha: 0.16),
+                          p.cardBg,
+                          p.primaryAccent.withValues(alpha: 0.12),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: p.tealAccent.withValues(alpha: 0.30)),
+                    ),
+                    child: Row(
+                      children: [
+                        _MiniStat(label: store.tr('متصل', 'Linked'), value: '$connectedCount/4', color: p.tealAccent),
+                        _MiniStat(label: store.tr('سجلات', 'Records'), value: '$totalRecords', color: p.primaryAccent),
+                        _MiniStat(label: store.tr('آخر مزامنة', 'Last Sync'), value: lastSyncLabel, color: p.warning),
+                      ],
+                    ),
+                  );
+                }(),
                 // 1. Appearance & Quick Preferences (clean & always accessible)
                 Card(
                   child: Padding(
@@ -1529,6 +1762,24 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       SwitchListTile(
                         dense: true,
+                        title: Text(store.tr('مؤشر الحياة (Life Pulse)', 'Life Pulse Score')),
+                        value: store.showHomeLifePulse,
+                        onChanged: (v) => store.setHomeWidgetVisibility(lifePulse: v),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        title: Text(store.tr('موجز الصباح والمساء', 'Morning / Evening Brief')),
+                        value: store.showHomeDailyBrief,
+                        onChanged: (v) => store.setHomeWidgetVisibility(dailyBrief: v),
+                      ),
+                      SwitchListTile(
+                        dense: true,
+                        title: Text(store.tr('الرؤى الذكية المحلية', 'Smart Insights')),
+                        value: store.showHomeSmartInsights,
+                        onChanged: (v) => store.setHomeWidgetVisibility(smartInsights: v),
+                      ),
+                      SwitchListTile(
+                        dense: true,
                         title: Text(store.tr('رسم نشاط آخر 7 أيام', 'Last 7 Days Activity')),
                         value: store.showHomeWeeklyChart,
                         onChanged: (v) => store.setHomeWidgetVisibility(weeklyChart: v),
@@ -1677,7 +1928,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
-                    'Do7a Hub v1.11.0+12',
+                    'Do7a Hub v1.12.0+13',
                     style: TextStyle(fontSize: 12, color: p.textMuted),
                   ),
                 ),

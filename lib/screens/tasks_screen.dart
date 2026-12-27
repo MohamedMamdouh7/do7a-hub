@@ -1,21 +1,40 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
+import '../core/models/models.dart';
 import '../core/theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/curved_tab_header.dart';
+import 'habits_screen.dart';
 
 class TasksScreen extends StatefulWidget {
-  const TasksScreen({super.key, required this.store, required this.onOpenMenu});
+  const TasksScreen({
+    super.key,
+    required this.store,
+    required this.onOpenMenu,
+    required this.onOpenSettings,
+    this.onOpenTimer,
+  });
+
   final HubStore store;
   final VoidCallback onOpenMenu;
+  final VoidCallback onOpenSettings;
+  final VoidCallback? onOpenTimer;
 
   @override
   State<TasksScreen> createState() => _TasksScreenState();
 }
 
 class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 2, vsync: this);
+  late final TabController _tabs = TabController(length: 3, vsync: this);
   String _filter = 'all'; // all | pending | done
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -35,6 +54,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     final notesCtrl = TextEditingController();
     String priority = 'medium';
     String category = 'Personal';
+    String recurrence = 'none';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -71,7 +91,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                       initialValue: priority,
                       decoration: InputDecoration(labelText: widget.store.tr('الأولوية', 'Priority')),
                       items: ['low', 'medium', 'high', 'urgent']
-                          .map((v) => DropdownMenuItem(value: v, child: Text(v.toUpperCase())))
+                          .map((v) => DropdownMenuItem(value: v, child: Text(v.toUpperCase(), style: const TextStyle(fontSize: 13))))
                           .toList(),
                       onChanged: (v) => setModal(() => priority = v ?? 'medium'),
                     ),
@@ -81,13 +101,25 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                     child: DropdownButtonFormField<String>(
                       initialValue: category,
                       decoration: InputDecoration(labelText: widget.store.tr('التصنيف', 'Category')),
-                      items: ['Personal', 'Work', 'Learning', 'Finance', 'Home']
-                          .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                      items: ['Personal', 'Work', 'Learning', 'Finance', 'Household']
+                          .map((v) => DropdownMenuItem(value: v, child: Text(v, style: const TextStyle(fontSize: 13))))
                           .toList(),
                       onChanged: (v) => setModal(() => category = v ?? 'Personal'),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: recurrence,
+                decoration: InputDecoration(labelText: widget.store.tr('التكرار', 'Repeat')),
+                items: [
+                  DropdownMenuItem(value: 'none', child: Text(widget.store.tr('بدون تكرار', 'No repeat'))),
+                  DropdownMenuItem(value: 'daily', child: Text(widget.store.tr('يومياً', 'Daily'))),
+                  DropdownMenuItem(value: 'weekly', child: Text(widget.store.tr('أسبوعياً', 'Weekly'))),
+                  DropdownMenuItem(value: 'monthly', child: Text(widget.store.tr('شهرياً', 'Monthly'))),
+                ],
+                onChanged: (v) => setModal(() => recurrence = v ?? 'none'),
               ),
               const SizedBox(height: 16),
               FilledButton(
@@ -98,6 +130,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                     notes: notesCtrl.text,
                     priority: priority,
                     category: category,
+                    recurrence: recurrence,
                   );
                   Navigator.pop(ctx);
                 },
@@ -112,35 +145,156 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
 
   Future<void> _showAddGoal() async {
     final titleCtrl = TextEditingController();
+    final dateCtrl = TextEditingController();
+    String category = 'Career';
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: context.palette.cardBg,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.store.tr('هدف جديد', 'New Goal'),
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.palette.textPrimary),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.store.tr('هدف جديد', 'New Goal'),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.palette.textPrimary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: titleCtrl,
+                autofocus: true,
+                decoration: InputDecoration(labelText: widget.store.tr('عنوان الهدف', 'Goal title')),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: category,
+                      decoration: InputDecoration(labelText: widget.store.tr('التصنيف', 'Category')),
+                      items: ['Career', 'Learning', 'Health', 'Finance', 'Personal']
+                          .map((v) => DropdownMenuItem(value: v, child: Text(v, style: const TextStyle(fontSize: 13))))
+                          .toList(),
+                      onChanged: (v) => setModal(() => category = v ?? 'Career'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: dateCtrl,
+                      decoration: InputDecoration(
+                        labelText: widget.store.tr('التاريخ (اختياري)', 'Target date'),
+                        hintText: 'YYYY-MM-DD',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () {
+                  if (titleCtrl.text.trim().isEmpty) return;
+                  widget.store.addGoal(
+                    title: titleCtrl.text,
+                    category: category,
+                    targetDate: dateCtrl.text.trim(),
+                  );
+                  Navigator.pop(ctx);
+                },
+                child: Text(widget.store.tr('إضافة الهدف', 'Add Goal')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEditGoal(GoalRecord g) async {
+    final titleCtrl = TextEditingController(text: g.title);
+    final dateCtrl = TextEditingController(text: g.targetDate);
+    String category = ['Career', 'Learning', 'Health', 'Finance', 'Personal'].contains(g.category) ? g.category : 'Career';
+    int progress = g.progress;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => AlertDialog(
+          title: Text(widget.store.tr('تعديل الهدف', 'Edit Goal')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  autofocus: true,
+                  decoration: InputDecoration(labelText: widget.store.tr('عنوان الهدف', 'Title')),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: category,
+                  decoration: InputDecoration(labelText: widget.store.tr('التصنيف', 'Category')),
+                  items: ['Career', 'Learning', 'Health', 'Finance', 'Personal']
+                      .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                      .toList(),
+                  onChanged: (v) => setModal(() => category = v ?? g.category),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: dateCtrl,
+                  decoration: InputDecoration(
+                    labelText: widget.store.tr('تاريخ الاستهداف (YYYY-MM-DD)', 'Target Date (YYYY-MM-DD)'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Text(widget.store.tr('التقدم:', 'Progress:'), style: const TextStyle(fontSize: 12.5)),
+                    Expanded(
+                      child: Slider(
+                        value: progress.toDouble(),
+                        min: 0,
+                        max: 100,
+                        divisions: 20,
+                        onChanged: (v) => setModal(() => progress = v.round()),
+                      ),
+                    ),
+                    Text('$progress%', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: titleCtrl,
-              autofocus: true,
-              decoration: InputDecoration(labelText: widget.store.tr('عنوان الهدف', 'Goal title')),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _confirmDeleteGoal(g);
+              },
+              style: TextButton.styleFrom(foregroundColor: context.palette.danger),
+              child: Text(widget.store.tr('حذف', 'Delete')),
             ),
-            const SizedBox(height: 16),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
             FilledButton(
               onPressed: () {
-                if (titleCtrl.text.trim().isEmpty) return;
-                widget.store.addGoal(title: titleCtrl.text);
+                final wasDone = g.progress >= 100;
+                widget.store.updateGoal(
+                  id: g.id,
+                  title: titleCtrl.text,
+                  category: category,
+                  targetDate: dateCtrl.text.trim(),
+                  progress: progress,
+                );
                 Navigator.pop(ctx);
+                if (!wasDone && progress >= 100) {
+                  _celebrateGoal(titleCtrl.text.trim().isEmpty ? g.title : titleCtrl.text.trim());
+                }
               },
-              child: Text(widget.store.tr('إضافة الهدف', 'Add Goal')),
+              child: Text(widget.store.tr('حفظ', 'Save')),
             ),
           ],
         ),
@@ -148,73 +302,179 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildTaskCard(BuildContext context, AppPalette p, HubStore store, dynamic t) {
-    final prColor = _priorityColor(p, t.priority as String);
-    final isDone = t.completed as bool;
+  Future<void> _confirmDeleteGoal(GoalRecord g) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.store.tr('حذف الهدف؟', 'Delete Goal?')),
+        content: Text(
+          widget.store.tr(
+            'هل تريد حذف الهدف "${g.title}" نهائياً؟',
+            'Delete "${g.title}" permanently?',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: context.palette.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(widget.store.tr('حذف', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await widget.store.deleteGoal(g.id);
+    }
+  }
+
+  Future<void> _showAddMilestoneDialog(GoalRecord g) async {
+    final ctrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.store.tr('معلم / خطوة جديدة', 'New Milestone')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(hintText: widget.store.tr('مثال: إنهاء القسم الأول', 'e.g. Finish module 1')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (ctrl.text.trim().isNotEmpty) {
+                widget.store.addGoalMilestone(g.id, ctrl.text.trim());
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(widget.store.tr('إضافة', 'Add')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _celebrateGoal(String title) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: context.palette.tealAccent,
+        content: Text(
+          widget.store.tr(
+            '🎉 مبروك! حققت الهدف "$title" بنسبة 100%',
+            '🎉 Awesome! You completed "$title"!',
+          ),
+          style: const TextStyle(color: Color(0xFF04261F), fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+
+  void _updateGoalWithCelebration(HubStore store, GoalRecord g, int newProgress) {
+    final wasDone = g.progress >= 100;
+    store.updateGoalProgress(g.id, newProgress);
+    if (!wasDone && newProgress >= 100) {
+      _celebrateGoal(g.title);
+    }
+  }
+
+  Widget _buildTaskCard(BuildContext context, AppPalette p, HubStore store, TaskRecord t) {
+    final prColor = _priorityColor(p, t.priority);
+    final isDone = t.completed;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        color: isDone ? p.cardBg.withValues(alpha: 0.65) : null,
-        child: ListTile(
-          leading: Checkbox(
-            value: isDone,
-            onChanged: (_) => store.toggleTask(t.id as String),
-            activeColor: p.tealAccent,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      child: Dismissible(
+        key: ValueKey('task_${t.id}'),
+        background: Container(
+          alignment: AlignmentDirectional.centerStart,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: p.tealAccent.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(18),
           ),
-          title: Text(
-            t.title as String,
-            style: TextStyle(
-              color: isDone ? p.textMuted : p.textPrimary,
-              decoration: isDone ? TextDecoration.lineThrough : null,
-              fontWeight: FontWeight.w600,
+          child: Icon(Icons.check_circle_rounded, color: p.tealAccent),
+        ),
+        secondaryBackground: Container(
+          alignment: AlignmentDirectional.centerEnd,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: p.danger.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Icon(Icons.delete_outline_rounded, color: p.danger),
+        ),
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            await store.toggleTask(t.id);
+            return false;
+          } else {
+            await store.deleteTask(t.id);
+            return true;
+          }
+        },
+        child: Card(
+          color: isDone ? p.cardBg.withValues(alpha: 0.65) : null,
+          child: ListTile(
+            leading: Checkbox(
+              value: isDone,
+              onChanged: (_) => store.toggleTask(t.id),
+              activeColor: p.tealAccent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
             ),
-          ),
-          subtitle: Wrap(
-            spacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(color: isDone ? p.tealAccent.withValues(alpha: 0.6) : prColor, shape: BoxShape.circle),
+            title: Text(
+              t.title,
+              style: TextStyle(
+                color: isDone ? p.textMuted : p.textPrimary,
+                decoration: isDone ? TextDecoration.lineThrough : null,
+                fontWeight: FontWeight.w600,
               ),
-              Text(
-                '${t.category}${((t.dueDate as String).isNotEmpty) ? ' • ${t.dueDate}' : ''}',
-                style: TextStyle(fontSize: 11, color: p.textSecondary),
-              ),
-            ],
-          ),
-          trailing: IconButton(
-            icon: Icon(Icons.delete_outline_rounded, size: 20, color: p.textMuted),
-            onPressed: () => store.deleteTask(t.id as String),
+            ),
+            subtitle: Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: isDone ? p.tealAccent.withValues(alpha: 0.6) : prColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                Text(
+                  '${t.category}${t.dueDate.isNotEmpty ? ' • ${t.dueDate}' : ''}',
+                  style: TextStyle(fontSize: 11, color: p.textSecondary),
+                ),
+                if (t.recurrence != 'none')
+                  Icon(Icons.repeat_rounded, size: 12, color: p.primaryAccent),
+              ],
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isDone && widget.onOpenTimer != null)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: store.tr('مؤقت تركيز', 'Focus Timer'),
+                    icon: Icon(Icons.timer_outlined, size: 19, color: p.primaryAccent),
+                    onPressed: widget.onOpenTimer,
+                  ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.delete_outline_rounded, size: 19, color: p.textMuted),
+                  onPressed: () => store.deleteTask(t.id),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  void _updateGoalWithCelebration(HubStore store, dynamic g, int newProgress) {
-    final wasDone = (g.progress as int) >= 100;
-    store.updateGoalProgress(g.id as String, newProgress);
-    if (!wasDone && newProgress >= 100 && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: context.palette.tealAccent,
-          content: Text(
-            store.tr(
-              '🎉 مبروك! حققت الهدف "${g.title}" بنسبة 100%',
-              '🎉 Awesome! You completed "${g.title}"!',
-            ),
-            style: const TextStyle(color: Color(0xFF04261F), fontWeight: FontWeight.w800),
-          ),
-        ),
-      );
-    }
-  }
-
-  Widget _buildActiveGoalCard(AppPalette p, HubStore store, dynamic g) {
+  Widget _buildActiveGoalCard(AppPalette p, HubStore store, GoalRecord g) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Card(
@@ -227,35 +487,99 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                 children: [
                   Expanded(
                     child: Text(
-                      g.title as String,
+                      g.title,
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: p.textPrimary),
                     ),
                   ),
                   Text(
                     '${g.progress}%',
-                    style: TextStyle(fontWeight: FontWeight.w800, color: p.tealAccent),
+                    style: TextStyle(fontWeight: FontWeight.w800, color: p.tealAccent, fontSize: 13),
                   ),
-                  const SizedBox(width: 4),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     tooltip: store.tr('إنجاز 100%', 'Mark 100% done'),
-                    icon: Icon(Icons.check_circle_outline_rounded, color: p.tealAccent, size: 22),
+                    icon: Icon(Icons.check_circle_outline_rounded, color: p.tealAccent, size: 20),
                     onPressed: () => _updateGoalWithCelebration(store, g, 100),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: store.tr('تعديل', 'Edit'),
+                    icon: Icon(Icons.edit_outlined, color: p.textSecondary, size: 18),
+                    onPressed: () => _showEditGoal(g),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: store.tr('حذف', 'Delete'),
+                    icon: Icon(Icons.delete_outline_rounded, color: p.textMuted, size: 18),
+                    onPressed: () => _confirmDeleteGoal(g),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Slider(
-                value: (g.progress as int).toDouble(),
+                value: g.progress.toDouble(),
                 min: 0,
                 max: 100,
                 divisions: 20,
                 activeColor: p.tealAccent,
                 onChanged: (v) => _updateGoalWithCelebration(store, g, v.round()),
               ),
-              Text(
-                '${g.category}${(g.targetDate as String).isNotEmpty ? ' • ${g.targetDate}' : ''}',
-                style: TextStyle(fontSize: 12, color: p.textSecondary),
+              if (g.milestones.isNotEmpty) ...[
+                ...g.milestones.map((m) => InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () async {
+                        final wasDone = g.progress >= 100;
+                        await store.toggleGoalMilestone(g.id, m.id);
+                        final updated = store.goals.where((x) => x.id == g.id).firstOrNull;
+                        if (!wasDone && updated != null && updated.progress >= 100) {
+                          _celebrateGoal(updated.title);
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            Icon(
+                              m.done ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
+                              size: 17,
+                              color: m.done ? p.tealAccent : p.textMuted,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                m.title,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: m.done ? p.textMuted : p.textPrimary,
+                                  decoration: m.done ? TextDecoration.lineThrough : null,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )),
+                const SizedBox(height: 4),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${g.category}${g.targetDate.isNotEmpty ? ' • ${g.targetDate}' : ''}',
+                      style: TextStyle(fontSize: 11.5, color: p.textSecondary),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _showAddMilestoneDialog(g),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 15),
+                    label: Text(store.tr('خطوة', 'Step'), style: const TextStyle(fontSize: 11.5)),
+                  ),
+                ],
               ),
             ],
           ),
@@ -264,7 +588,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildCompletedGoalCard(AppPalette p, HubStore store, dynamic g) {
+  Widget _buildCompletedGoalCard(AppPalette p, HubStore store, GoalRecord g) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -298,12 +622,8 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  g.title as String,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
-                    color: p.textPrimary,
-                  ),
+                  g.title,
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: p.textPrimary),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -315,9 +635,15 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
-            tooltip: store.tr('إعادة فتح الهدف', 'Reopen goal'),
-            icon: Icon(Icons.replay_rounded, size: 19, color: p.textSecondary),
-            onPressed: () => store.updateGoalProgress(g.id as String, 80),
+            tooltip: store.tr('تعديل', 'Edit'),
+            icon: Icon(Icons.edit_outlined, size: 18, color: p.textSecondary),
+            onPressed: () => _showEditGoal(g),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: store.tr('حذف', 'Delete'),
+            icon: Icon(Icons.delete_outline_rounded, size: 18, color: p.textMuted),
+            onPressed: () => _confirmDeleteGoal(g),
           ),
         ],
       ),
@@ -337,19 +663,21 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     final completedGoals = store.goals.where((g) => g.progress >= 100).toList();
 
     return Scaffold(
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
-        child: FloatingActionButton.extended(
-          onPressed: () => _tabs.index == 0 ? _showAddTask() : _showAddGoal(),
-          icon: const Icon(Icons.add_rounded),
-          label: Text(store.tr('إضافة', 'Add')),
-        ),
-      ),
+      floatingActionButton: _tabs.index == 2
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
+              child: FloatingActionButton.extended(
+                onPressed: () => _tabs.index == 0 ? _showAddTask() : _showAddGoal(),
+                icon: const Icon(Icons.add_rounded),
+                label: Text(store.tr('إضافة', 'Add')),
+              ),
+            ),
       body: Column(
         children: [
           CurvedTabHeader(
-            title: store.tr('المهام والأهداف', 'Tasks & Goals'),
-            subtitle: store.tr('تنظيم يومك ومتابعة أهدافك', 'Organize your day & track goals'),
+            title: store.tr('المهام والأهداف', 'Tasks & Habits'),
+            subtitle: store.tr('مهامك، أهدافك وعاداتك اليومية', 'Tasks, goals & daily habits'),
             onOpenMenu: widget.onOpenMenu,
           ),
           Padding(
@@ -372,11 +700,12 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                 ),
                 labelColor: const Color(0xFF04261F),
                 unselectedLabelColor: p.textSecondary,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 tabs: [
                   Tab(text: store.tr('المهام', 'Tasks')),
                   Tab(text: store.tr('الأهداف', 'Goals')),
+                  Tab(text: store.tr('العادات', 'Habits')),
                 ],
               ),
             ),
@@ -385,7 +714,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
             child: TabBarView(
               controller: _tabs,
               children: [
-                // Tasks Tab
+                // Tab 0: Tasks
                 ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 172),
                   children: [
@@ -460,7 +789,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                   ],
                 ),
 
-                // Goals Tab
+                // Tab 1: Goals
                 ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 172),
                   children: [
@@ -471,9 +800,9 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                         subtitle: store.tr('حدد أهدافك الكبرى وتابع تقدمك خطوة بخطوة.', 'Define your big goals and track progress step by step.'),
                       )
                     else ...[
-                      if (activeGoals.isNotEmpty) ...[
-                        ...activeGoals.map((g) => _buildActiveGoalCard(p, store, g)),
-                      ] else if (completedGoals.isNotEmpty)
+                      if (activeGoals.isNotEmpty)
+                        ...activeGoals.map((g) => _buildActiveGoalCard(p, store, g))
+                      else if (completedGoals.isNotEmpty)
                         Card(
                           child: Padding(
                             padding: const EdgeInsets.all(14),
@@ -514,6 +843,12 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                       ],
                     ],
                   ],
+                ),
+
+                // Tab 2: Habits (merged from HabitsScreen)
+                HabitsTabBody(
+                  store: store,
+                  onOpenSettings: widget.onOpenSettings,
                 ),
               ],
             ),

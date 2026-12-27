@@ -192,4 +192,27 @@ void main() {
     final evening = DailyBriefBuilder.build(store, now: DateTime(2026, 12, 26, 20, 0));
     expect(evening.isMorning, isFalse);
   });
+
+  test('Goal edit, milestones auto-progress, and delete work properly', () async {
+    final store = HubStore();
+    await store.init();
+    await store.addGoal(title: 'Ship v2', category: 'Career');
+    expect(store.goals.length, 1);
+    final gid = store.goals.first.id;
+
+    await store.updateGoal(id: gid, title: 'Ship v2.0', category: 'Learning', targetDate: '2027-01-15');
+    expect(store.goals.first.title, 'Ship v2.0');
+    expect(store.goals.first.category, 'Learning');
+
+    await store.addGoalMilestone(gid, 'Step 1');
+    await store.addGoalMilestone(gid, 'Step 2');
+    expect(store.goals.first.progress, 0);
+
+    final m1 = store.goals.first.milestones.first.id;
+    await store.toggleGoalMilestone(gid, m1);
+    expect(store.goals.first.progress, 50);
+
+    await store.deleteGoal(gid);
+    expect(store.goals, isEmpty);
+  });
 }

@@ -49,6 +49,9 @@ class HubStore extends ChangeNotifier {
   bool showHomeTodayTasks = true;
   bool showHomePinnedNotes = true;
   bool showHomeConnectedApps = true;
+  bool showHomeLifePulse = true;
+  bool showHomeDailyBrief = true;
+  bool showHomeSmartInsights = true;
 
   // Sibling app package names for quick Launch App button
   String financeAppPkg = 'com.do7a.finance';
@@ -203,6 +206,9 @@ class HubStore extends ChangeNotifier {
           'showHomeTodayTasks': showHomeTodayTasks,
           'showHomePinnedNotes': showHomePinnedNotes,
           'showHomeConnectedApps': showHomeConnectedApps,
+          'showHomeLifePulse': showHomeLifePulse,
+          'showHomeDailyBrief': showHomeDailyBrief,
+          'showHomeSmartInsights': showHomeSmartInsights,
           'financeAppPkg': financeAppPkg,
           'habitsAppPkg': habitsAppPkg,
           'cardMemoAppPkg': cardMemoAppPkg,
@@ -260,6 +266,9 @@ class HubStore extends ChangeNotifier {
       showHomeTodayTasks = s['showHomeTodayTasks'] as bool? ?? true;
       showHomePinnedNotes = s['showHomePinnedNotes'] as bool? ?? true;
       showHomeConnectedApps = s['showHomeConnectedApps'] as bool? ?? true;
+      showHomeLifePulse = s['showHomeLifePulse'] as bool? ?? true;
+      showHomeDailyBrief = s['showHomeDailyBrief'] as bool? ?? true;
+      showHomeSmartInsights = s['showHomeSmartInsights'] as bool? ?? true;
       financeAppPkg = s['financeAppPkg'] as String? ?? 'com.do7a.finance';
       habitsAppPkg = s['habitsAppPkg'] as String? ?? 'com.personal.habittracker.my_habit_tracker';
       cardMemoAppPkg = s['cardMemoAppPkg'] as String? ?? 'com.do7a.cardmemo';
@@ -432,6 +441,68 @@ class HubStore extends ChangeNotifier {
     if (idx < 0) return;
     final old = _goals[idx];
     final updated = old.copyWith(progress: progress.clamp(0, 100), updatedAt: _now(), version: old.version + 1);
+    _goals[idx] = updated;
+    _logOp('goals', updated.id, 'upsert', updated.version);
+    await _persist();
+  }
+
+  Future<void> updateGoal({
+    required String id,
+    String? title,
+    String? category,
+    String? targetDate,
+    int? progress,
+  }) async {
+    final idx = _goals.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final updated = old.copyWith(
+      title: title?.trim().isNotEmpty == true ? title!.trim() : old.title,
+      category: category ?? old.category,
+      targetDate: targetDate ?? old.targetDate,
+      progress: progress != null ? progress.clamp(0, 100) : old.progress,
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _goals[idx] = updated;
+    _logOp('goals', updated.id, 'upsert', updated.version);
+    await _persist();
+  }
+
+  Future<void> deleteGoal(String id) async {
+    final idx = _goals.indexWhere((e) => e.id == id);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final now = _now();
+    final updated = old.copyWith(deletedAt: now, updatedAt: now, version: old.version + 1);
+    _goals[idx] = updated;
+    _logOp('goals', updated.id, 'delete', updated.version);
+    await _persist();
+  }
+
+  Future<void> addGoalMilestone(String goalId, String title) async {
+    final idx = _goals.indexWhere((e) => e.id == goalId);
+    if (idx < 0 || title.trim().isEmpty) return;
+    final old = _goals[idx];
+    final next = [...old.milestones, MilestoneItem(id: _uuid.v4(), title: title.trim(), done: false)];
+    final doneCount = next.where((m) => m.done).length;
+    final pct = ((doneCount / next.length) * 100).round();
+    final updated = old.copyWith(milestones: next, progress: pct, updatedAt: _now(), version: old.version + 1);
+    _goals[idx] = updated;
+    _logOp('goals', updated.id, 'upsert', updated.version);
+    await _persist();
+  }
+
+  Future<void> toggleGoalMilestone(String goalId, String milestoneId) async {
+    final idx = _goals.indexWhere((e) => e.id == goalId);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final next = old.milestones
+        .map((m) => m.id == milestoneId ? MilestoneItem(id: m.id, title: m.title, done: !m.done) : m)
+        .toList();
+    final doneCount = next.where((m) => m.done).length;
+    final pct = next.isEmpty ? old.progress : ((doneCount / next.length) * 100).round();
+    final updated = old.copyWith(milestones: next, progress: pct, updatedAt: _now(), version: old.version + 1);
     _goals[idx] = updated;
     _logOp('goals', updated.id, 'upsert', updated.version);
     await _persist();
@@ -716,6 +787,35 @@ class HubStore extends ChangeNotifier {
       );
     }
     _logOp('studySessions', s.id, 'upsert', s.version);
+    await _persist();
+  }
+
+  Future<void> deleteStudySession(String id) async {
+    final idx = _studySessions.indexWhere((s) => s.id == id);
+    if (idx < 0) return;
+    final old = _studySessions[idx];
+    final now = _now();
+    final deleted = StudySessionRecord(
+      id: old.id,
+      subjectId: old.subjectId,
+      topic: old.topic,
+      date: old.date,
+      durationMinutes: old.durationMinutes,
+      notes: old.notes,
+      createdAt: old.createdAt,
+      updatedAt: now,
+      deletedAt: now,
+      version: old.version + 1,
+      deviceId: deviceId,
+    );
+    _studySessions[idx] = deleted;
+    final sIdx = _subjects.indexWhere((sub) => sub.id == old.subjectId);
+    if (sIdx >= 0) {
+      final sub = _subjects[sIdx];
+      final nextHrs = (sub.completedHours - (old.durationMinutes / 60.0)).clamp(0.0, 9999.0);
+      _subjects[sIdx] = sub.copyWith(completedHours: nextHrs, updatedAt: now, version: sub.version + 1);
+    }
+    _logOp('studySessions', deleted.id, 'delete', deleted.version);
     await _persist();
   }
 
@@ -1766,12 +1866,18 @@ class HubStore extends ChangeNotifier {
     bool? todayTasks,
     bool? pinnedNotes,
     bool? connectedApps,
+    bool? lifePulse,
+    bool? dailyBrief,
+    bool? smartInsights,
   }) async {
     if (metrics != null) showHomeMetrics = metrics;
     if (weeklyChart != null) showHomeWeeklyChart = weeklyChart;
     if (todayTasks != null) showHomeTodayTasks = todayTasks;
     if (pinnedNotes != null) showHomePinnedNotes = pinnedNotes;
     if (connectedApps != null) showHomeConnectedApps = connectedApps;
+    if (lifePulse != null) showHomeLifePulse = lifePulse;
+    if (dailyBrief != null) showHomeDailyBrief = dailyBrief;
+    if (smartInsights != null) showHomeSmartInsights = smartInsights;
     await _persist();
   }
 

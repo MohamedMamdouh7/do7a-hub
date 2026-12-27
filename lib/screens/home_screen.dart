@@ -230,7 +230,7 @@ class HomeScreen extends StatelessWidget {
                       ),
                       icon: Icons.account_balance_wallet_rounded,
                       accent: netMinor >= 0 ? p.tealAccent : p.danger,
-                      onTap: () => onNavigateIndex(3),
+                      onTap: () => onNavigateIndex(2),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -240,7 +240,7 @@ class HomeScreen extends StatelessWidget {
                       value: habitsValue,
                       icon: Icons.track_changes_rounded,
                       accent: p.primaryAccent,
-                      onTap: () => onNavigateIndex(2),
+                      onTap: () => onNavigateIndex(1),
                     ),
                   ),
                 ],
@@ -256,7 +256,7 @@ class HomeScreen extends StatelessWidget {
                       value: extCm != null ? '${extCm.wordsToday}' : '$dueCards',
                       icon: Icons.school_rounded,
                       accent: p.warning,
-                      onTap: () => onNavigateIndex(4),
+                      onTap: () => onNavigateIndex(3),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -274,24 +274,27 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 14),
               ],
 
-              // Life Pulse Score (0-100 across all 4 pillars)
-              LifePulseCard(
-                store: store,
-                onTapPillar: onNavigateIndex,
-              ),
-              const SizedBox(height: 12),
+              if (store.showHomeLifePulse) ...[
+                LifePulseCard(
+                  store: store,
+                  onTapPillar: onNavigateIndex,
+                ),
+                const SizedBox(height: 12),
+              ],
 
-              // Time-aware Morning Brief / Evening Wind-down
-              DailyBriefCard(
-                store: store,
-                onOpenTasks: () => onNavigateIndex(1),
-                onOpenLearning: () => onNavigateIndex(4),
-              ),
-              const SizedBox(height: 12),
+              if (store.showHomeDailyBrief) ...[
+                DailyBriefCard(
+                  store: store,
+                  onOpenTasks: () => onNavigateIndex(1),
+                  onOpenLearning: () => onNavigateIndex(3),
+                ),
+                const SizedBox(height: 12),
+              ],
 
-              // Local-only Smart Insights Engine
-              SmartInsightsCard(store: store),
-              const SizedBox(height: 16),
+              if (store.showHomeSmartInsights) ...[
+                SmartInsightsCard(store: store),
+                const SizedBox(height: 16),
+              ],
 
               if (store.showHomeWeeklyChart) ...[
               SectionHeader(title: store.tr('نشاط آخر 7 أيام', 'Last 7 Days Activity')),
@@ -405,7 +408,7 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 ConnectedAppsSection(
                   store: store,
-                  onOpenSettings: () => onNavigateIndex(8),
+                  onOpenSettings: () => onNavigateIndex(7),
                 ),
               ],
 

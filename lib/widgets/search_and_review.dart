@@ -200,7 +200,7 @@ class _GlobalSearchBodyState extends State<_GlobalSearchBody> {
         sub: store.tr('الإنجليزي، المعرفة والمسارات', 'English, Knowledge & Tracks'),
         icon: Icons.school_rounded,
         tint: p.warning,
-        action: () => widget.onNavigate(4),
+        action: () => widget.onNavigate(3),
       ),
     ];
   }
@@ -237,22 +237,22 @@ class _GlobalSearchBodyState extends State<_GlobalSearchBody> {
       }
       for (final s in store.subjects) {
         if (s.name.toLowerCase().contains(q) || s.nameAr.toLowerCase().contains(q) || s.courseName.toLowerCase().contains(q)) {
-          hits.add((title: store.isAr ? s.nameAr : s.name, sub: store.tr('مادة', 'Subject'), icon: Icons.school_rounded, tab: 4));
+          hits.add((title: store.isAr ? s.nameAr : s.name, sub: store.tr('مادة', 'Subject'), icon: Icons.school_rounded, tab: 3));
         }
       }
       for (final c in store.flashcards) {
         if (c.front.toLowerCase().contains(q) || c.back.toLowerCase().contains(q)) {
-          hits.add((title: c.front, sub: store.tr('بطاقة SM-2', 'Flashcard'), icon: Icons.style_outlined, tab: 4));
+          hits.add((title: c.front, sub: store.tr('بطاقة SM-2', 'Flashcard'), icon: Icons.style_outlined, tab: 3));
         }
       }
       for (final e in store.events) {
         if (e.title.toLowerCase().contains(q)) {
-          hits.add((title: e.title, sub: e.date, icon: Icons.event_outlined, tab: 7));
+          hits.add((title: e.title, sub: e.date, icon: Icons.event_outlined, tab: 6));
         }
       }
       for (final i in store.shoppingItems) {
         if (i.name.toLowerCase().contains(q)) {
-          hits.add((title: i.name, sub: store.tr('مشتريات', 'Shopping'), icon: Icons.shopping_basket_outlined, tab: 6));
+          hits.add((title: i.name, sub: store.tr('مشتريات', 'Shopping'), icon: Icons.shopping_basket_outlined, tab: 4));
         }
       }
     }

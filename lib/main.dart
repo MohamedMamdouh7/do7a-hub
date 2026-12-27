@@ -3,7 +3,6 @@ import 'core/data/hub_store.dart';
 import 'core/data/saf_sync_service.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/finance_screen.dart';
-import 'screens/habits_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/more_modules.dart';
 import 'screens/tasks_screen.dart';
@@ -124,7 +123,7 @@ class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
       case 'tasks':
         setState(() => _selectedIndex = 1);
       case 'learning':
-        setState(() => _selectedIndex = 4);
+        setState(() => _selectedIndex = 3);
       case 'sync':
         final res = await widget.store.syncFromSafFolder();
         if (mounted) {
@@ -154,7 +153,7 @@ class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
   }
 
   void _openMenu() => _scaffoldKey.currentState?.openDrawer();
-  void _openSettings() => setState(() => _selectedIndex = 8);
+  void _openSettings() => setState(() => _selectedIndex = 7);
 
   @override
   Widget build(BuildContext context) {
@@ -162,15 +161,14 @@ class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
     final p = context.palette;
 
     final modules = [
-      (icon: Icons.dashboard_rounded, label: store.tr('اليومي', 'My Day')),
-      (icon: Icons.check_circle_outline_rounded, label: store.tr('المهام', 'Tasks')),
-      (icon: Icons.track_changes_rounded, label: store.tr('العادات', 'Habits')),
-      (icon: Icons.account_balance_wallet_rounded, label: store.tr('المالية', 'Finance')),
-      (icon: Icons.school_rounded, label: store.tr('التعلم', 'Learning')),
-      (icon: Icons.description_outlined, label: store.tr('المعرفة', 'Notes')),
-      (icon: Icons.home_rounded, label: store.tr('المنزل', 'Home')),
-      (icon: Icons.calendar_month_rounded, label: store.tr('التقويم', 'Calendar')),
-      (icon: Icons.settings_rounded, label: store.tr('الإعدادات', 'Settings')),
+      (icon: Icons.dashboard_rounded, label: store.tr('اليومي', 'My Day'), group: 'core'),
+      (icon: Icons.check_circle_outline_rounded, label: store.tr('المهام', 'Tasks'), group: 'core'),
+      (icon: Icons.account_balance_wallet_rounded, label: store.tr('المالية', 'Finance'), group: 'core'),
+      (icon: Icons.school_rounded, label: store.tr('التعلم', 'Learning'), group: 'core'),
+      (icon: Icons.weekend_rounded, label: store.tr('شؤون البيت', 'Household'), group: 'core'),
+      (icon: Icons.description_outlined, label: store.tr('الملاحظات', 'Notes'), group: 'tools'),
+      (icon: Icons.calendar_month_rounded, label: store.tr('التقويم', 'Calendar'), group: 'tools'),
+      (icon: Icons.settings_rounded, label: store.tr('الإعدادات', 'Settings'), group: 'system'),
     ];
 
     final page = switch (_selectedIndex) {
@@ -180,13 +178,17 @@ class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
           onOpenTimer: _openTimer,
           onOpenMenu: _openMenu,
         ),
-      1 => TasksScreen(store: store, onOpenMenu: _openMenu),
-      2 => HabitsScreen(store: store, onOpenMenu: _openMenu, onOpenSettings: _openSettings),
-      3 => FinanceScreen(store: store, onOpenMenu: _openMenu, onOpenSettings: _openSettings),
-      4 => LearningScreen(store: store, onOpenMenu: _openMenu),
+      1 => TasksScreen(
+          store: store,
+          onOpenMenu: _openMenu,
+          onOpenSettings: _openSettings,
+          onOpenTimer: _openTimer,
+        ),
+      2 => FinanceScreen(store: store, onOpenMenu: _openMenu, onOpenSettings: _openSettings),
+      3 => LearningScreen(store: store, onOpenMenu: _openMenu),
+      4 => HomeMgmtScreen(store: store, onOpenMenu: _openMenu),
       5 => KnowledgeScreen(store: store, onOpenMenu: _openMenu),
-      6 => HomeMgmtScreen(store: store, onOpenMenu: _openMenu),
-      7 => CalendarScreen(store: store, onOpenMenu: _openMenu),
+      6 => CalendarScreen(store: store, onOpenMenu: _openMenu),
       _ => SettingsScreen(store: store, onOpenMenu: _openMenu),
     };
 
@@ -207,59 +209,187 @@ class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
           : Drawer(
               backgroundColor: p.headerBg,
               shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(28)),
+                borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(30)),
               ),
               child: SafeArea(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.all(18),
+                    // Polished Drawer Header
+                    Container(
+                      margin: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            p.tealAccent.withValues(alpha: 0.22),
+                            p.primaryAccent.withValues(alpha: 0.14),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: p.tealAccent.withValues(alpha: 0.28)),
+                      ),
                       child: Row(
                         children: [
                           Container(
-                            width: 40,
-                            height: 40,
+                            width: 46,
+                            height: 46,
                             decoration: BoxDecoration(
                               color: p.tealAccent,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: p.tealAccent.withValues(alpha: 0.35),
+                                  blurRadius: 12,
+                                ),
+                              ],
                             ),
                             alignment: Alignment.center,
-                            child: const Text('D7', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF04261F))),
+                            child: const Text(
+                              'D7',
+                              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFF04261F)),
+                            ),
                           ),
                           const SizedBox(width: 12),
-                          Text('Do7a Hub', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Do7a Hub',
+                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: p.textPrimary),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: store.safFolderLinked ? p.tealAccent : p.textMuted,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        store.safFolderLinked
+                                            ? store.tr('مرتبط بـ Do7aHubSync', 'Synced locally')
+                                            : store.tr('وضع محلي', 'Local mode'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 11, color: p.textSecondary),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const Divider(height: 1),
+
+                    // Grouped Navigation Sections
                     Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                        itemCount: modules.length,
-                        itemBuilder: (ctx, i) {
-                          final m = modules[i];
-                          final active = _selectedIndex == i;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: ListTile(
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                              selected: active,
-                              selectedTileColor: p.tealAccent.withValues(alpha: 0.14),
-                              leading: Icon(m.icon, color: active ? p.tealAccent : p.textSecondary),
-                              title: Text(
-                                m.label,
-                                style: TextStyle(
-                                  color: active ? p.tealAccent : p.textPrimary,
-                                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                                ),
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        children: [
+                          _DrawerSectionLabel(text: store.tr('الأساسية', 'CORE'), p: p),
+                          for (var i = 0; i < modules.length; i++)
+                            if (modules[i].group == 'core')
+                              _DrawerNavTile(
+                                icon: modules[i].icon,
+                                label: modules[i].label,
+                                active: _selectedIndex == i,
+                                p: p,
+                                onTap: () {
+                                  setState(() => _selectedIndex = i);
+                                  Navigator.pop(context);
+                                },
                               ),
-                              onTap: () {
-                                setState(() => _selectedIndex = i);
-                                Navigator.pop(ctx);
-                              },
+                          const SizedBox(height: 10),
+                          _DrawerSectionLabel(text: store.tr('الأدوات', 'TOOLS'), p: p),
+                          for (var i = 0; i < modules.length; i++)
+                            if (modules[i].group == 'tools')
+                              _DrawerNavTile(
+                                icon: modules[i].icon,
+                                label: modules[i].label,
+                                active: _selectedIndex == i,
+                                p: p,
+                                onTap: () {
+                                  setState(() => _selectedIndex = i);
+                                  Navigator.pop(context);
+                                },
+                              ),
+                          const SizedBox(height: 10),
+                          _DrawerSectionLabel(text: store.tr('النظام', 'SYSTEM'), p: p),
+                          for (var i = 0; i < modules.length; i++)
+                            if (modules[i].group == 'system')
+                              _DrawerNavTile(
+                                icon: modules[i].icon,
+                                label: modules[i].label,
+                                active: _selectedIndex == i,
+                                p: p,
+                                onTap: () {
+                                  setState(() => _selectedIndex = i);
+                                  Navigator.pop(context);
+                                },
+                              ),
+                        ],
+                      ),
+                    ),
+
+                    // Quick Action Footer
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: store.togglePrivacy,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: Icon(
+                                store.privacyMode ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                size: 16,
+                              ),
+                              label: Text(
+                                store.privacyMode ? store.tr('مخفي', 'Hidden') : store.tr('ظاهر', 'Visible'),
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
                             ),
-                          );
-                        },
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: store.toggleLanguage,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.translate_rounded, size: 16),
+                              label: Text(
+                                store.isAr ? 'English' : 'العربية',
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Center(
+                        child: Text(
+                          'Do7a Hub v1.12.0+13',
+                          style: TextStyle(fontSize: 10.5, color: p.textMuted),
+                        ),
                       ),
                     ),
                   ],
@@ -287,10 +417,79 @@ class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
       bottomNavigationBar: wide
           ? null
           : _CurvyFloatingNavBar(
-              items: modules.take(5).toList(),
+              items: modules.take(5).map((m) => (icon: m.icon, label: m.label)).toList(),
               selectedIndex: _selectedIndex < 5 ? _selectedIndex : -1,
               onSelect: (i) => setState(() => _selectedIndex = i),
             ),
+      ),
+    );
+  }
+}
+
+class _DrawerSectionLabel extends StatelessWidget {
+  const _DrawerSectionLabel({required this.text, required this.p});
+  final String text;
+  final AppPalette p;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+          color: p.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerNavTile extends StatelessWidget {
+  const _DrawerNavTile({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.p,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final AppPalette p;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: ListTile(
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        selected: active,
+        selectedTileColor: p.tealAccent.withValues(alpha: 0.14),
+        leading: Icon(icon, size: 20, color: active ? p.tealAccent : p.textSecondary),
+        title: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13.5,
+            color: active ? p.tealAccent : p.textPrimary,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+          ),
+        ),
+        trailing: active
+            ? Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(color: p.tealAccent, shape: BoxShape.circle),
+              )
+            : null,
+        onTap: onTap,
       ),
     );
   }
