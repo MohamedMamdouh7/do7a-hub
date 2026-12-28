@@ -141,4 +141,34 @@ void main() {
     expect(store2.projects.length, 1);
     expect(store2.goalHistory, isNotEmpty);
   });
+
+  test('autoSyncLinkedGoals updates linked goals and importGoalsJson merges safely', () async {
+    final store = HubStore();
+    await store.init();
+    await store.loadSampleExternalSummaries();
+
+    final finGoal = await store.addGoalAdvanced(
+      title: 'Save Target',
+      type: GoalType.numeric,
+      metric: const GoalMetricConfig(currentValue: 0, targetValue: 100000, unit: 'EGP'),
+      linkedModule: 'finance',
+    );
+    final habGoal = await store.addGoalAdvanced(
+      title: 'Daily Habits Goal',
+      type: GoalType.percentage,
+      linkedModule: 'habits',
+    );
+
+    final updatedCount = await store.autoSyncLinkedGoals();
+    expect(updatedCount, greaterThanOrEqualTo(2));
+    expect(store.goals.firstWhere((g) => g.id == finGoal.id).metric.currentValue, greaterThan(0));
+    expect(store.goals.firstWhere((g) => g.id == habGoal.id).progress, greaterThan(0));
+
+    final exported = store.exportGoalsJson();
+    final store2 = HubStore();
+    await store2.init();
+    final ok = await store2.importGoalsJson(exported);
+    expect(ok, isTrue);
+    expect(store2.goals.any((g) => g.title == 'Save Target'), isTrue);
+  });
 }

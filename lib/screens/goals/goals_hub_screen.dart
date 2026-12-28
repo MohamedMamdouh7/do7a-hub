@@ -238,6 +238,48 @@ class _GoalsHubScreenState extends State<GoalsHubScreen> with SingleTickerProvid
           ),
         ),
         const SizedBox(height: 14),
+        // Smart 48h Deadline & Weekly Review Alert Banner
+        () {
+          final soonLimit = DateUtil.addDaysISO(today, 2);
+          final dueSoon = store.goals
+              .where((g) =>
+                  g.status == GoalStatus.active &&
+                  g.targetDate.isNotEmpty &&
+                  g.targetDate.compareTo(soonLimit) <= 0)
+              .toList();
+          final isFriday = DateTime.now().weekday == DateTime.friday;
+          if (dueSoon.isEmpty && !isFriday) return const SizedBox.shrink();
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: p.warning.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: p.warning.withValues(alpha: 0.40)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.notifications_active_outlined, size: 18, color: p.warning),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    dueSoon.isNotEmpty
+                        ? store.tr(
+                            'تنبيه: ${dueSoon.length} أهداف قريبة الموعد أو متأخرة',
+                            'Heads up: ${dueSoon.length} goal(s) due within 48h or overdue',
+                          )
+                        : store.tr('اليوم الجمعة — وقت المراجعة الأسبوعية!', 'Friday — time for your Weekly Review!'),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textPrimary),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _tabs.animateTo(dueSoon.isNotEmpty ? 2 : 4),
+                  child: Text(store.tr('عرض', 'View'), style: const TextStyle(fontSize: 11.5)),
+                ),
+              ],
+            ),
+          );
+        }(),
         // Quick Actions
         Wrap(
           spacing: 8,
@@ -259,12 +301,80 @@ class _GoalsHubScreenState extends State<GoalsHubScreen> with SingleTickerProvid
               onPressed: () => showGoalTemplatesSheet(context, store),
             ),
             FilledButton.tonalIcon(
+              icon: const Icon(Icons.sync_rounded, size: 16),
+              label: Text(store.tr('مزامنة الروابط', 'Sync Linked')),
+              onPressed: () async {
+                final count = await store.autoSyncLinkedGoals();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(store.tr('تم تحديث $count أهداف مرتبطة', 'Updated $count linked goal(s)'))),
+                  );
+                }
+              },
+            ),
+            FilledButton.tonalIcon(
               icon: const Icon(Icons.rate_review_outlined, size: 16),
               label: Text(store.tr('مراجعة', 'Review')),
               onPressed: () => _tabs.animateTo(4),
             ),
           ],
         ),
+        // Life Balance Insight Card (strongest vs needs focus)
+        () {
+          final areasWithGoals = store.activeLifeAreas
+              .map((a) => (
+                    area: a,
+                    pct: GoalsProgressEngine.computeAreaProgress(a.id, store.goals, store.tasks),
+                    count: store.goals.where((g) => g.lifeAreaId == a.id && g.status != GoalStatus.archived).length,
+                  ))
+              .where((e) => e.count > 0)
+              .toList()
+            ..sort((a, b) => b.pct.compareTo(a.pct));
+          if (areasWithGoals.length < 2) return const SizedBox.shrink();
+          final best = areasWithGoals.first;
+          final low = areasWithGoals.last;
+          return Container(
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: p.cardBg,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: p.divider),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(store.tr('توازن الحياة', 'Life Balance'), style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(store.tr('الأقوى', 'Strongest'), style: TextStyle(fontSize: 10.5, color: p.textMuted)),
+                          Text('${best.area.displayName(store.isAr)} (${best.pct}%)',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.tealAccent)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(store.tr('يحتاج تركيز', 'Needs Focus'), style: TextStyle(fontSize: 10.5, color: p.textMuted)),
+                          Text('${low.area.displayName(store.isAr)} (${low.pct}%)',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: p.warning)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }(),
         const SizedBox(height: 16),
         SectionHeader(title: store.tr('مجالات الحياة', 'Life Areas')),
         ...store.activeLifeAreas.map((a) {
@@ -505,18 +615,44 @@ class _GoalsHubScreenState extends State<GoalsHubScreen> with SingleTickerProvid
             );
           }),
         const SizedBox(height: 14),
-        // Portable Goals JSON Export
-        OutlinedButton.icon(
-          icon: const Icon(Icons.download_rounded, size: 18),
-          label: Text(store.tr('نسخ تصدير بيانات الأهداف (JSON)', 'Copy Goals JSON Export')),
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: store.exportGoalsJson()));
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(store.tr('تم نسخ بيانات الأهداف إلى الحافظة', 'Goals JSON copied'))),
-              );
-            }
-          },
+        // Portable Goals JSON Export & Import
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.upload_rounded, size: 17),
+                label: Text(store.tr('تصدير JSON', 'Export JSON'), style: const TextStyle(fontSize: 12)),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: store.exportGoalsJson()));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(store.tr('تم نسخ بيانات الأهداف إلى الحافظة', 'Goals JSON copied'))),
+                    );
+                  }
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                icon: const Icon(Icons.download_rounded, size: 17),
+                label: Text(store.tr('استيراد JSON', 'Import JSON'), style: const TextStyle(fontSize: 12)),
+                onPressed: () async {
+                  final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                  final ok = clip?.text != null && await store.importGoalsJson(clip!.text!);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(ok
+                            ? store.tr('تم استيراد ودمج بيانات الأهداف بنجاح', 'Goals data imported & merged')
+                            : store.tr('انسخ ملف JSON صالح للأهداف أولاً', 'Copy valid Goals JSON to clipboard first')),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
+          ],
         ),
       ],
     );

@@ -102,4 +102,17 @@ class SafSyncService {
       return null;
     }
   }
+
+  static Future<bool> writeBackup(String fileName, String content) async {
+    if (!isSupported || content.isEmpty) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>('writeBackupFile', {
+        'fileName': fileName,
+        'content': content,
+      });
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

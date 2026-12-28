@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
@@ -23,6 +24,9 @@ class LearningScreen extends StatefulWidget {
 class _LearningScreenState extends State<LearningScreen> with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 3, vsync: this);
   String? _revealedCardId;
+  String? _timerSubjectId;
+  int _timerSeconds = 0;
+  Timer? _studyTimer;
 
   @override
   void initState() {
@@ -34,8 +38,93 @@ class _LearningScreenState extends State<LearningScreen> with SingleTickerProvid
 
   @override
   void dispose() {
+    _studyTimer?.cancel();
     _tabs.dispose();
     super.dispose();
+  }
+
+  void _toggleTrackTimer(SubjectRecord sub) {
+    if (_timerSubjectId == sub.id) {
+      _studyTimer?.cancel();
+      final mins = (_timerSeconds / 60).ceil().clamp(1, 720);
+      widget.store.addStudySession(
+        subjectId: sub.id,
+        topic: widget.store.tr('مؤقت مذاكرة مباشر', 'Live study timer'),
+        minutes: mins,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(widget.store.tr('تم تسجيل $mins دقيقة للمسار', 'Logged ${mins}m to track'))),
+        );
+      }
+      setState(() {
+        _timerSubjectId = null;
+        _timerSeconds = 0;
+      });
+    } else {
+      _studyTimer?.cancel();
+      setState(() {
+        _timerSubjectId = sub.id;
+        _timerSeconds = 0;
+      });
+      _studyTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _timerSeconds++);
+      });
+    }
+  }
+
+  Future<void> _showSessionHistory(SubjectRecord sub) async {
+    final p = context.palette;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.cardBg,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => ListenableBuilder(
+        listenable: widget.store,
+        builder: (ctx, _) {
+          final list = widget.store.studySessions.where((s) => s.subjectId == sub.id).toList();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${widget.store.tr('سجل الجلسات', 'Session History')} • ${widget.store.isAr ? sub.nameAr : sub.name}',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.textPrimary),
+                ),
+                const SizedBox(height: 10),
+                if (list.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Text(widget.store.tr('لا توجد جلسات مسجلة بعد.', 'No sessions logged yet.'), style: TextStyle(color: p.textSecondary)),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: list.length,
+                      itemBuilder: (ctx, i) {
+                        final s = list[i];
+                        return ListTile(
+                          dense: true,
+                          leading: Icon(Icons.schedule_rounded, color: p.tealAccent, size: 18),
+                          title: Text('${s.durationMinutes}m • ${s.topic}'),
+                          subtitle: Text(s.date, style: TextStyle(fontSize: 11, color: p.textMuted)),
+                          trailing: IconButton(
+                            icon: Icon(Icons.delete_outline_rounded, size: 18, color: p.danger),
+                            onPressed: () => widget.store.deleteStudySession(s.id),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _showAddSubject() async {
@@ -674,12 +763,44 @@ class _LearningScreenState extends State<LearningScreen> with SingleTickerProvid
                                       valueColor: AlwaysStoppedAnimation(p.primaryAccent),
                                     ),
                                   ),
+                                  const SizedBox(height: 4),
+                                  () {
+                                    final remHrs = (sub.targetHours - sub.completedHours).clamp(0.0, 9999.0);
+                                    return Text(
+                                      remHrs <= 0
+                                          ? store.tr('مكتمل 100% 🎉', 'Completed 100% 🎉')
+                                          : store.tr(
+                                              'متبقي ${remHrs.toStringAsFixed(1)} ساعة',
+                                              '${remHrs.toStringAsFixed(1)}h remaining',
+                                            ),
+                                      style: TextStyle(fontSize: 11, color: remHrs <= 0 ? p.tealAccent : p.textMuted),
+                                    );
+                                  }(),
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 6,
                                     runSpacing: 6,
                                     alignment: WrapAlignment.end,
                                     children: [
+                                      () {
+                                        final running = _timerSubjectId == sub.id;
+                                        final mm = (_timerSeconds ~/ 60).toString().padLeft(2, '0');
+                                        final ss = (_timerSeconds % 60).toString().padLeft(2, '0');
+                                        return ActionChip(
+                                          visualDensity: VisualDensity.compact,
+                                          backgroundColor: running ? p.tealAccent.withValues(alpha: 0.22) : null,
+                                          avatar: Icon(
+                                            running ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                                            size: 15,
+                                            color: running ? p.tealAccent : p.primaryAccent,
+                                          ),
+                                          label: Text(
+                                            running ? '$mm:$ss' : store.tr('ابدأ', 'Start'),
+                                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                                          ),
+                                          onPressed: () => _toggleTrackTimer(sub),
+                                        );
+                                      }(),
                                       for (final m in const [15, 30, 60])
                                         ActionChip(
                                           visualDensity: VisualDensity.compact,
@@ -695,6 +816,12 @@ class _LearningScreenState extends State<LearningScreen> with SingleTickerProvid
                                         avatar: const Icon(Icons.tune_rounded, size: 14),
                                         label: Text(store.tr('مخصص', 'Custom'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                                         onPressed: () => _showCustomSessionDialog(sub),
+                                      ),
+                                      ActionChip(
+                                        visualDensity: VisualDensity.compact,
+                                        avatar: const Icon(Icons.history_rounded, size: 14),
+                                        label: Text(store.tr('السجل', 'History'), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                        onPressed: () => _showSessionHistory(sub),
                                       ),
                                     ],
                                   ),
@@ -1845,6 +1972,23 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       ListTile(
                         dense: true,
+                        leading: Icon(Icons.save_outlined, size: 19, color: p.tealAccent),
+                        title: Text(store.tr('حفظ نسخة احتياطية في Do7aHubSync', 'Save Backup to Do7aHubSync')),
+                        onTap: () async {
+                          final ok = await store.backupToSafFolder();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(ok
+                                    ? store.tr('تم حفظ النسخة الاحتياطية في Do7aHubSync', 'Backup saved to Do7aHubSync')
+                                    : store.tr('اربط مجلد Do7aHubSync أولاً', 'Link Do7aHubSync folder first')),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      ListTile(
+                        dense: true,
                         leading: const Icon(Icons.copy_rounded, size: 19),
                         title: Text(store.tr('نسخ نسخة احتياطية JSON', 'Copy JSON Backup')),
                         onTap: () async {
@@ -1928,7 +2072,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Center(
                   child: Text(
-                    'Do7a Hub v1.13.0+14',
+                    'Do7a Hub v1.14.0+15',
                     style: TextStyle(fontSize: 12, color: p.textMuted),
                   ),
                 ),

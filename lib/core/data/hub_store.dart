@@ -2057,6 +2057,9 @@ class HubStore extends ChangeNotifier {
       if (res.status == 'updated') updated++;
       if (res.status == 'unchanged') unchanged++;
     }
+    if (updated > 0) {
+      await autoSyncLinkedGoals();
+    }
     if (files.isNotEmpty) {
       notifyListeners();
     }
@@ -2714,6 +2717,118 @@ class HubStore extends ChangeNotifier {
         'visionItems': visionItems.map((e) => e.toJson()).toList(),
         'goalHistory': goalHistory.map((e) => e.toJson()).toList(),
       });
+
+  /// Imports Goals Module JSON exported via exportGoalsJson() (merges safely by ID).
+  Future<bool> importGoalsJson(String rawJson) async {
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic> || decoded['module'] != 'do7a_hub_goals') {
+        return false;
+      }
+      List<T> parseList<T>(String key, T Function(Map<String, dynamic>) fn) =>
+          (decoded[key] as List<dynamic>? ?? [])
+              .whereType<Map<String, dynamic>>()
+              .map(fn)
+              .toList();
+
+      void mergeById<T>(List<T> target, List<T> incoming, String Function(T) idOf) {
+        final existingIds = target.map(idOf).toSet();
+        for (final item in incoming) {
+          if (existingIds.add(idOf(item))) {
+            target.add(item);
+          }
+        }
+      }
+
+      mergeById(lifeAreas, parseList('lifeAreas', LifeAreaRecord.fromJson), (e) => e.id);
+      mergeById(_goals, parseList('goals', GoalRecord.fromJson), (e) => e.id);
+      mergeById(_projects, parseList('projects', ProjectRecord.fromJson), (e) => e.id);
+      mergeById(progressLogs, parseList('progressLogs', ProgressLogRecord.fromJson), (e) => e.id);
+      mergeById(goalRelations, parseList('goalRelations', GoalRelationRecord.fromJson), (e) => e.id);
+      mergeById(reviews, parseList('reviews', ReviewRecord.fromJson), (e) => e.id);
+      mergeById(_journalEntries, parseList('journalEntries', JournalEntryRecord.fromJson), (e) => e.id);
+      mergeById(goalTemplates, parseList('goalTemplates', GoalTemplateRecord.fromJson), (e) => e.id);
+      mergeById(visionItems, parseList('visionItems', VisionBoardItem.fromJson), (e) => e.id);
+      mergeById(goalHistory, parseList('goalHistory', GoalHistoryEvent.fromJson), (e) => e.id);
+      _ensureGoalsDefaults();
+      await _persist();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Automatically updates progress of active goals linked to sibling apps.
+  Future<int> autoSyncLinkedGoals() async {
+    var changed = 0;
+    for (var i = 0; i < _goals.length; i++) {
+      final g = _goals[i];
+      if (g.deletedAt != null || g.status != GoalStatus.active || g.linkedModule == null) continue;
+
+      double? nextValue;
+      int? nextPct;
+      switch (g.linkedModule) {
+        case 'finance':
+          final fin = myFinanceSummary;
+          if (fin != null) {
+            if (g.type == GoalType.numeric) {
+              nextValue = (fin.netBalanceMinor / 100.0).clamp(0, double.infinity);
+            } else {
+              nextPct = fin.savingsRatePct.clamp(0, 100);
+            }
+          }
+        case 'habits':
+          final hab = habits360Summary;
+          if (hab != null) {
+            if (g.type == GoalType.numeric || g.type == GoalType.frequency) {
+              nextValue = hab.doneToday.toDouble();
+            } else {
+              nextPct = hab.completionPct.clamp(0, 100);
+            }
+          }
+        case 'cardmemo':
+          final cm = cardMemoSummary;
+          if (cm != null) {
+            if (g.type == GoalType.duration) {
+              nextValue = cm.reviewMinutesToday.toDouble();
+            } else if (g.type == GoalType.numeric) {
+              nextValue = cm.weeklyTotalItems.toDouble();
+            }
+          }
+        case 'knowledge':
+          final kn = do7aKnowledgeSummary;
+          if (kn != null) {
+            if (g.type == GoalType.numeric) {
+              nextValue = kn.totalNotes.toDouble();
+            } else if (g.type == GoalType.duration) {
+              nextValue = kn.studyMinutesToday.toDouble();
+            }
+          }
+      }
+
+      if (nextValue != null && nextValue != g.metric.currentValue) {
+        await updateGoalAdvanced(id: g.id, metric: g.metric.copyWith(currentValue: nextValue));
+        changed++;
+      } else if (nextPct != null && nextPct != g.progress) {
+        await updateGoalAdvanced(id: g.id, manualProgress: nextPct);
+        changed++;
+      }
+    }
+    return changed;
+  }
+
+  /// Writes a full JSON backup directly into the linked Do7aHubSync folder via SAF.
+  Future<bool> backupToSafFolder() async {
+    if (!safFolderLinked) return false;
+    final jsonStr = await exportBackupString();
+    final today = DateUtil.todayISO();
+    final ok = await SafSyncService.writeBackup('do7a_hub_backup_$today.json', jsonStr);
+    if (ok) {
+      lastBackupAt = _now();
+      await _persist();
+    }
+    return ok;
+  }
 }
 
 

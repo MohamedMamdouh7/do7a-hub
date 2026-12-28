@@ -1,7 +1,7 @@
 name: do7a_hub
 description: "Do7a Hub — Bilingual (Arabic/English) local-first personal life operating system."
 publish_to: 'none'
-version: 1.13.0+14
+version: 1.14.0+15
 
 environment:
   sdk: ^3.14.0

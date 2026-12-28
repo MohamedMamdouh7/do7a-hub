@@ -136,6 +136,22 @@ class MainActivity : FlutterActivity() {
                         result.success(action)
                     }
 
+                    "writeBackupFile" -> {
+                        val uriStr = getPrefs().getString(keyTreeUri, null)
+                        val fileName = call.argument<String>("fileName") ?: "do7a_hub_backup.json"
+                        val content = call.argument<String>("content") ?: ""
+                        if (uriStr.isNullOrEmpty() || content.isEmpty()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val ok = writeFileToTree(Uri.parse(uriStr), fileName, content)
+                            result.success(ok)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+
                     else -> result.notImplemented()
                 }
             }
@@ -213,5 +229,36 @@ class MainActivity : FlutterActivity() {
             }
         }
         return results
+    }
+
+    private fun writeFileToTree(treeUri: Uri, fileName: String, content: String): Boolean {
+        val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        )
+        var existingUri: Uri? = null
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameIdx) ?: continue
+                if (name == fileName) {
+                    existingUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(idIdx))
+                    break
+                }
+            }
+        }
+        val targetUri = existingUri ?: run {
+            val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+            DocumentsContract.createDocument(contentResolver, parentUri, "application/json", fileName)
+        } ?: return false
+
+        contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
+            out.write(content.toByteArray(Charsets.UTF_8))
+            out.flush()
+        } ?: return false
+        return true
     }
 }

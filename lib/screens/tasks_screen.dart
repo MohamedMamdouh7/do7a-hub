@@ -5,6 +5,7 @@ import '../core/models/models.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/goals_progress_engine.dart';
 import '../widgets/common.dart';
+import '../widgets/confetti_overlay.dart';
 import '../widgets/curved_tab_header.dart';
 import 'goals/goals_dialogs.dart';
 import 'goals/goals_hub_screen.dart';
@@ -290,6 +291,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
 
   void _celebrateGoal(String title) {
     if (!mounted) return;
+    showConfettiOverlay(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,

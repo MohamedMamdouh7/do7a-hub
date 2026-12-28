@@ -776,6 +776,286 @@ Future<void> showCreateProjectSheet(BuildContext context, HubStore store) async 
   );
 }
 
+/// Full Project Detail Inspector Sheet (progress, weighted milestones, linked tasks, delete).
+Future<void> showProjectDetailSheet(BuildContext context, HubStore store, String projectId) async {
+  final p = context.palette;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: p.cardBg,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (ctx) => ListenableBuilder(
+      listenable: store,
+      builder: (ctx, _) {
+        final project = store.projects.where((pr) => pr.id == projectId).firstOrNull;
+        if (project == null) return const SizedBox.shrink();
+        final area = store.lifeAreaById(project.lifeAreaId);
+        final parentGoal = project.parentGoalId != null
+            ? store.goals.where((g) => g.id == project.parentGoalId).firstOrNull
+            : null;
+        final linkedTasks = store.tasks.where((t) => t.goalId == project.id).toList();
+        final projPct = GoalsProgressEngine.computeProjectProgress(project, store.tasks);
+        final taskPct = GoalsProgressEngine.checklistTasksPct(linkedTasks);
+
+        return DraggableScrollableSheet(
+          initialChildSize: 0.72,
+          maxChildSize: 0.92,
+          minChildSize: 0.45,
+          expand: false,
+          builder: (ctx, scrollCtrl) => ListView(
+            controller: scrollCtrl,
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: p.divider, borderRadius: BorderRadius.circular(2)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: area.color.withValues(alpha: 0.18),
+                    child: Icon(Icons.folder_special_outlined, color: area.color, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(project.title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.textPrimary)),
+                        Text(
+                          '${area.displayName(store.isAr)}${parentGoal != null ? ' • ${parentGoal.title}' : ''}',
+                          style: TextStyle(fontSize: 11.5, color: p.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.delete_outline_rounded, color: p.danger),
+                    onPressed: () {
+                      store.deleteProject(project.id);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ),
+              if (project.description.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(project.description, style: TextStyle(fontSize: 13, color: p.textSecondary)),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: p.tealAccent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+                      child: Column(
+                        children: [
+                          Text('$projPct%', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.tealAccent)),
+                          Text(store.tr('تقدم المشروع', 'Project Progress'), style: TextStyle(fontSize: 11, color: p.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: p.primaryAccent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+                      child: Column(
+                        children: [
+                          Text(linkedTasks.isEmpty ? '—' : '$taskPct%', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: p.primaryAccent)),
+                          Text(store.tr('المهام (${linkedTasks.length})', 'Tasks (${linkedTasks.length})'), style: TextStyle(fontSize: 11, color: p.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(child: Text(store.tr('المعالم الموزونة', 'Weighted Milestones'), style: TextStyle(fontWeight: FontWeight.w800, color: p.textPrimary))),
+                  TextButton.icon(
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: Text(store.tr('معلم', 'Milestone')),
+                    onPressed: () async {
+                      final tCtrl = TextEditingController();
+                      final wCtrl = TextEditingController(text: '1');
+                      await showDialog<void>(
+                        context: ctx,
+                        builder: (dctx) => AlertDialog(
+                          title: Text(store.tr('إضافة معلم', 'Add Milestone')),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextField(controller: tCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('العنوان', 'Title'))),
+                              const SizedBox(height: 8),
+                              TextField(controller: wCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: store.tr('الوزن', 'Weight'))),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(dctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+                            FilledButton(
+                              onPressed: () {
+                                if (tCtrl.text.trim().isNotEmpty) {
+                                  store.addProjectMilestone(project.id, tCtrl.text, weight: double.tryParse(wCtrl.text.trim()) ?? 1);
+                                }
+                                Navigator.pop(dctx);
+                              },
+                              child: Text(store.tr('إضافة', 'Add')),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              ...project.milestones.map((m) => CheckboxListTile(
+                    dense: true,
+                    value: m.done,
+                    activeColor: p.tealAccent,
+                    onChanged: (_) => store.toggleProjectMilestone(project.id, m.id),
+                    title: Text(m.title, style: TextStyle(decoration: m.done ? TextDecoration.lineThrough : null)),
+                    subtitle: Text('${store.tr('الوزن', 'Weight')}: ${m.weight}', style: TextStyle(fontSize: 11, color: p.textMuted)),
+                  )),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: Text(store.tr('مهام المشروع', 'Project Tasks'), style: TextStyle(fontWeight: FontWeight.w800, color: p.textPrimary))),
+                  TextButton.icon(
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: Text(store.tr('مهمة', 'Task')),
+                    onPressed: () async {
+                      final ctrl = TextEditingController();
+                      await showDialog<void>(
+                        context: ctx,
+                        builder: (dctx) => AlertDialog(
+                          title: Text(store.tr('مهمة جديدة للمشروع', 'New Project Task')),
+                          content: TextField(controller: ctrl, autofocus: true),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(dctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+                            FilledButton(
+                              onPressed: () {
+                                if (ctrl.text.trim().isNotEmpty) {
+                                  store.addGoalTask(goalId: project.id, title: ctrl.text);
+                                }
+                                Navigator.pop(dctx);
+                              },
+                              child: Text(store.tr('إضافة', 'Add')),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              ...linkedTasks.map((t) => CheckboxListTile(
+                    dense: true,
+                    value: t.completed,
+                    activeColor: p.tealAccent,
+                    onChanged: (_) => store.toggleTask(t.id),
+                    title: Text(t.title, style: TextStyle(decoration: t.completed ? TextDecoration.lineThrough : null)),
+                  )),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+Future<void> _showLifeAreaEditorDialog(BuildContext context, HubStore store, {LifeAreaRecord? existing}) async {
+  final nameCtrl = TextEditingController(text: existing?.name ?? '');
+  final nameArCtrl = TextEditingController(text: existing?.nameAr ?? '');
+  var colorHex = existing?.colorHex ?? '#2DD4BF';
+  var iconKey = existing?.iconKey ?? 'star';
+
+  const paletteHex = ['#2DD4BF', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#EC4899', '#8B5CF6', '#06B6D4'];
+  const iconKeys = ['star', 'spirituality', 'career', 'learning', 'health', 'finance', 'family', 'lifestyle', 'growth', 'home'];
+
+  await showDialog<void>(
+    context: context,
+    builder: (dctx) => StatefulBuilder(
+      builder: (dctx, setModal) => AlertDialog(
+        title: Text(existing == null ? store.tr('مجال حياة جديد', 'New Life Area') : store.tr('تعديل المجال', 'Edit Life Area')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(controller: nameArCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('الاسم بالعربية', 'Arabic Name'))),
+              const SizedBox(height: 8),
+              TextField(controller: nameCtrl, decoration: InputDecoration(labelText: store.tr('الاسم بالإنجليزية', 'English Name'))),
+              const SizedBox(height: 12),
+              Text(store.tr('اللون', 'Color'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: paletteHex.map((hex) {
+                  final c = Color(int.parse('FF${hex.substring(1)}', radix: 16));
+                  final selected = colorHex.toUpperCase() == hex;
+                  return InkWell(
+                    onTap: () => setModal(() => colorHex = hex),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: selected ? Border.all(color: Colors.white, width: 2.5) : null,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              Text(store.tr('الأيقونة', 'Icon'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: iconKeys.map((k) {
+                  final selected = iconKey == k;
+                  return ChoiceChip(
+                    selected: selected,
+                    label: Icon(LifeAreaRecord.iconForKey(k), size: 18),
+                    onSelected: (_) => setModal(() => iconKey = k),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dctx), child: Text(store.tr('إلغاء', 'Cancel'))),
+          FilledButton(
+            onPressed: () {
+              final en = nameCtrl.text.trim().isNotEmpty ? nameCtrl.text.trim() : nameArCtrl.text.trim();
+              final ar = nameArCtrl.text.trim().isNotEmpty ? nameArCtrl.text.trim() : nameCtrl.text.trim();
+              if (en.isEmpty && ar.isEmpty) return;
+              if (existing == null) {
+                store.addLifeArea(name: en, nameAr: ar, colorHex: colorHex, iconKey: iconKey);
+              } else {
+                store.updateLifeArea(id: existing.id, name: en, nameAr: ar, colorHex: colorHex, iconKey: iconKey);
+              }
+              Navigator.pop(dctx);
+            },
+            child: Text(store.tr('حفظ', 'Save')),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<void> showLifeAreasManagerSheet(BuildContext context, HubStore store) async {
   final p = context.palette;
   await showModalBottomSheet<void>(
@@ -788,7 +1068,7 @@ Future<void> showLifeAreasManagerSheet(BuildContext context, HubStore store) asy
       builder: (ctx, _) {
         final sorted = [...store.lifeAreas]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
         return SizedBox(
-          height: MediaQuery.of(ctx).size.height * 0.72,
+          height: MediaQuery.of(ctx).size.height * 0.74,
           child: Column(
             children: [
               Padding(
@@ -801,26 +1081,7 @@ Future<void> showLifeAreasManagerSheet(BuildContext context, HubStore store) asy
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.add_rounded, size: 16),
                       label: Text(store.tr('مجال', 'Add')),
-                      onPressed: () async {
-                        final nameCtrl = TextEditingController();
-                        await showDialog<void>(
-                          context: ctx,
-                          builder: (dctx) => AlertDialog(
-                            title: Text(store.tr('مجال حياة جديد', 'New Life Area')),
-                            content: TextField(controller: nameCtrl, autofocus: true, decoration: InputDecoration(labelText: store.tr('الاسم', 'Name'))),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(dctx), child: Text(store.tr('إلغاء', 'Cancel'))),
-                              FilledButton(
-                                onPressed: () {
-                                  if (nameCtrl.text.trim().isNotEmpty) store.addLifeArea(name: nameCtrl.text);
-                                  Navigator.pop(dctx);
-                                },
-                                child: Text(store.tr('إضافة', 'Add')),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                      onPressed: () => _showLifeAreaEditorDialog(ctx, store),
                     ),
                   ],
                 ),
@@ -831,6 +1092,7 @@ Future<void> showLifeAreasManagerSheet(BuildContext context, HubStore store) asy
                   itemBuilder: (ctx, i) {
                     final a = sorted[i];
                     return ListTile(
+                      onTap: () => _showLifeAreaEditorDialog(ctx, store, existing: a),
                       leading: CircleAvatar(
                         backgroundColor: a.color.withValues(alpha: 0.18),
                         child: Icon(a.icon, color: a.color, size: 19),

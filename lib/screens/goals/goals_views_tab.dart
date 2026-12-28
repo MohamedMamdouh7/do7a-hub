@@ -161,54 +161,15 @@ class _GoalsViewsTabState extends State<GoalsViewsTab> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Card(
-                child: ExpansionTile(
-                  shape: const Border(),
-                  collapsedShape: const Border(),
+                child: ListTile(
+                  onTap: () => showProjectDetailSheet(context, store, pr.id),
                   leading: Icon(Icons.folder_special_outlined, color: p.primaryAccent),
                   title: Text(pr.title, style: TextStyle(fontWeight: FontWeight.w700, color: p.textPrimary)),
-                  subtitle: Text('$pct%${pr.endDate.isNotEmpty ? ' • ${pr.endDate}' : ''}', style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
-                  children: [
-                    ...pr.milestones.map((m) => CheckboxListTile(
-                          dense: true,
-                          value: m.done,
-                          activeColor: p.tealAccent,
-                          onChanged: (_) => store.toggleProjectMilestone(pr.id, m.id),
-                          title: Text(m.title),
-                        )),
-                    OverflowBar(
-                      children: [
-                        TextButton.icon(
-                          icon: const Icon(Icons.add_rounded, size: 15),
-                          label: Text(store.tr('معلم', 'Milestone')),
-                          onPressed: () async {
-                            final ctrl = TextEditingController();
-                            await showDialog<void>(
-                              context: context,
-                              builder: (dctx) => AlertDialog(
-                                title: Text(store.tr('معلم جديد', 'New Milestone')),
-                                content: TextField(controller: ctrl, autofocus: true),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.pop(dctx), child: Text(store.tr('إلغاء', 'Cancel'))),
-                                  FilledButton(
-                                    onPressed: () {
-                                      if (ctrl.text.trim().isNotEmpty) store.addProjectMilestone(pr.id, ctrl.text);
-                                      Navigator.pop(dctx);
-                                    },
-                                    child: Text(store.tr('إضافة', 'Add')),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                        TextButton.icon(
-                          icon: Icon(Icons.delete_outline_rounded, size: 15, color: p.danger),
-                          label: Text(store.tr('حذف', 'Delete'), style: TextStyle(color: p.danger)),
-                          onPressed: () => store.deleteProject(pr.id),
-                        ),
-                      ],
-                    ),
-                  ],
+                  subtitle: Text(
+                    '$pct% • ${pr.milestones.length} ${store.tr('معلم', 'milestones')}${pr.endDate.isNotEmpty ? ' • ${pr.endDate}' : ''}',
+                    style: TextStyle(fontSize: 11.5, color: p.textSecondary),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: p.textMuted),
                 ),
               ),
             );
