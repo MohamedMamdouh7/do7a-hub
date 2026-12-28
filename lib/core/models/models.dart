@@ -1,5 +1,7 @@
 // Domain models for Do7a Hub (local-first, sync-ready with tombstones & versions).
 
+import 'goals_models.dart';
+
 class SubtaskItem {
   SubtaskItem({required this.id, required this.title, this.done = false});
   final String id;
@@ -159,9 +161,25 @@ class GoalRecord {
     required this.title,
     this.description = '',
     this.category = 'Career',
+    this.lifeAreaId = '',
+    this.parentGoalId,
+    this.level = GoalHierarchyLevel.goal,
+    this.type = GoalType.percentage,
+    this.status = GoalStatus.active,
+    this.priority = 'medium',
+    this.startDate = '',
     this.targetDate = '',
     this.progress = 0,
+    this.weight = 1,
+    this.notes = '',
+    this.tags = const [],
+    this.metric = const GoalMetricConfig(),
     this.milestones = const [],
+    this.weightedMilestones = const [],
+    this.linkedModule,
+    this.postponeHistory = const [],
+    this.completedAt,
+    this.archivedAt,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
@@ -173,9 +191,25 @@ class GoalRecord {
   final String title;
   final String description;
   final String category;
+  final String lifeAreaId;
+  final String? parentGoalId;
+  final GoalHierarchyLevel level;
+  final GoalType type;
+  final GoalStatus status;
+  final String priority;
+  final String startDate;
   final String targetDate;
   final int progress;
+  final double weight;
+  final String notes;
+  final List<String> tags;
+  final GoalMetricConfig metric;
   final List<MilestoneItem> milestones;
+  final List<WeightedMilestone> weightedMilestones;
+  final String? linkedModule; // 'finance' | 'habits' | 'cardmemo' | 'knowledge'
+  final List<String> postponeHistory;
+  final String? completedAt;
+  final String? archivedAt;
   final String createdAt;
   final String updatedAt;
   final String? deletedAt;
@@ -186,9 +220,29 @@ class GoalRecord {
     String? title,
     String? description,
     String? category,
+    String? lifeAreaId,
+    String? parentGoalId,
+    bool clearParentGoalId = false,
+    GoalHierarchyLevel? level,
+    GoalType? type,
+    GoalStatus? status,
+    String? priority,
+    String? startDate,
     String? targetDate,
     int? progress,
+    double? weight,
+    String? notes,
+    List<String>? tags,
+    GoalMetricConfig? metric,
     List<MilestoneItem>? milestones,
+    List<WeightedMilestone>? weightedMilestones,
+    String? linkedModule,
+    bool clearLinkedModule = false,
+    List<String>? postponeHistory,
+    String? completedAt,
+    bool clearCompletedAt = false,
+    String? archivedAt,
+    bool clearArchivedAt = false,
     String? updatedAt,
     String? deletedAt,
     int? version,
@@ -198,9 +252,25 @@ class GoalRecord {
         title: title ?? this.title,
         description: description ?? this.description,
         category: category ?? this.category,
+        lifeAreaId: lifeAreaId ?? this.lifeAreaId,
+        parentGoalId: clearParentGoalId ? null : (parentGoalId ?? this.parentGoalId),
+        level: level ?? this.level,
+        type: type ?? this.type,
+        status: status ?? this.status,
+        priority: priority ?? this.priority,
+        startDate: startDate ?? this.startDate,
         targetDate: targetDate ?? this.targetDate,
         progress: progress ?? this.progress,
+        weight: weight ?? this.weight,
+        notes: notes ?? this.notes,
+        tags: tags ?? this.tags,
+        metric: metric ?? this.metric,
         milestones: milestones ?? this.milestones,
+        weightedMilestones: weightedMilestones ?? this.weightedMilestones,
+        linkedModule: clearLinkedModule ? null : (linkedModule ?? this.linkedModule),
+        postponeHistory: postponeHistory ?? this.postponeHistory,
+        completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+        archivedAt: clearArchivedAt ? null : (archivedAt ?? this.archivedAt),
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
         deletedAt: deletedAt ?? this.deletedAt,
@@ -208,14 +278,41 @@ class GoalRecord {
         deviceId: deviceId,
       );
 
+  static String inferAreaId(String category) => switch (category.toLowerCase()) {
+        'religion' || 'spirituality' => 'area_religion',
+        'career' || 'work' || 'business' => 'area_career',
+        'learning' || 'education' || 'skills' => 'area_learning',
+        'health' || 'fitness' => 'area_health',
+        'finance' || 'money' || 'wealth' => 'area_finance',
+        'family' || 'relationships' => 'area_family',
+        'lifestyle' || 'home' || 'household' => 'area_lifestyle',
+        _ => 'area_personal',
+      };
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
         'description': description,
         'category': category,
+        'lifeAreaId': lifeAreaId.isEmpty ? inferAreaId(category) : lifeAreaId,
+        'parentGoalId': parentGoalId,
+        'level': level.name,
+        'type': type.name,
+        'status': status.name,
+        'priority': priority,
+        'startDate': startDate,
         'targetDate': targetDate,
         'progress': progress,
+        'weight': weight,
+        'notes': notes,
+        'tags': tags,
+        'metric': metric.toJson(),
         'milestones': milestones.map((m) => m.toJson()).toList(),
+        'weightedMilestones': weightedMilestones.map((m) => m.toJson()).toList(),
+        'linkedModule': linkedModule,
+        'postponeHistory': postponeHistory,
+        'completedAt': completedAt,
+        'archivedAt': archivedAt,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
         'deletedAt': deletedAt,
@@ -223,22 +320,55 @@ class GoalRecord {
         'deviceId': deviceId,
       };
 
-  factory GoalRecord.fromJson(Map<String, dynamic> j) => GoalRecord(
-        id: j['id'] as String,
-        title: j['title'] as String? ?? '',
-        description: j['description'] as String? ?? '',
-        category: j['category'] as String? ?? 'Career',
-        targetDate: j['targetDate'] as String? ?? '',
-        progress: j['progress'] as int? ?? 0,
-        milestones: (j['milestones'] as List<dynamic>? ?? [])
-            .map((e) => MilestoneItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        createdAt: j['createdAt'] as String? ?? '',
-        updatedAt: j['updatedAt'] as String? ?? '',
-        deletedAt: j['deletedAt'] as String?,
-        version: j['version'] as int? ?? 1,
-        deviceId: j['deviceId'] as String? ?? 'local',
-      );
+  factory GoalRecord.fromJson(Map<String, dynamic> j) {
+    final category = j['category'] as String? ?? 'Career';
+    final rawProgress = j['progress'] as int? ?? 0;
+    final rawStatus = j['status'] as String?;
+    final legacyMilestones = (j['milestones'] as List<dynamic>? ?? [])
+        .map((e) => MilestoneItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final weighted = (j['weightedMilestones'] as List<dynamic>? ?? [])
+        .map((e) => WeightedMilestone.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return GoalRecord(
+      id: j['id'] as String,
+      title: j['title'] as String? ?? '',
+      description: j['description'] as String? ?? '',
+      category: category,
+      lifeAreaId: (j['lifeAreaId'] as String?)?.isNotEmpty == true
+          ? j['lifeAreaId'] as String
+          : inferAreaId(category),
+      parentGoalId: j['parentGoalId'] as String?,
+      level: GoalHierarchyLevel.fromName(j['level'] as String?),
+      type: j['type'] != null
+          ? GoalType.fromName(j['type'] as String?)
+          : (weighted.isNotEmpty || legacyMilestones.isNotEmpty ? GoalType.milestone : GoalType.percentage),
+      status: rawStatus != null
+          ? GoalStatus.fromName(rawStatus)
+          : (rawProgress >= 100 ? GoalStatus.completed : GoalStatus.active),
+      priority: j['priority'] as String? ?? 'medium',
+      startDate: j['startDate'] as String? ?? '',
+      targetDate: j['targetDate'] as String? ?? '',
+      progress: rawProgress,
+      weight: (j['weight'] as num?)?.toDouble() ?? 1,
+      notes: j['notes'] as String? ?? '',
+      tags: (j['tags'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+      metric: j['metric'] is Map<String, dynamic>
+          ? GoalMetricConfig.fromJson(j['metric'] as Map<String, dynamic>)
+          : GoalMetricConfig(currentValue: rawProgress.toDouble(), targetValue: 100, unit: '%'),
+      milestones: legacyMilestones,
+      weightedMilestones: weighted,
+      linkedModule: j['linkedModule'] as String?,
+      postponeHistory: (j['postponeHistory'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+      completedAt: j['completedAt'] as String?,
+      archivedAt: j['archivedAt'] as String?,
+      createdAt: j['createdAt'] as String? ?? '',
+      updatedAt: j['updatedAt'] as String? ?? '',
+      deletedAt: j['deletedAt'] as String?,
+      version: j['version'] as int? ?? 1,
+      deviceId: j['deviceId'] as String? ?? 'local',
+    );
+  }
 }
 
 class HabitRecord {

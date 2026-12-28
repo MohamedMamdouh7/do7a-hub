@@ -387,7 +387,7 @@ class _HubShellState extends State<HubShell> with WidgetsBindingObserver {
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Center(
                         child: Text(
-                          'Do7a Hub v1.12.0+13',
+                          'Do7a Hub v1.13.0+14',
                           style: TextStyle(fontSize: 10.5, color: p.textMuted),
                         ),
                       ),

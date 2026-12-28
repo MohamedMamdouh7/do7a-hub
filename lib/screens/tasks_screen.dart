@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
+import '../core/models/goals_models.dart';
 import '../core/models/models.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/goals_progress_engine.dart';
 import '../widgets/common.dart';
 import '../widgets/curved_tab_header.dart';
+import 'goals/goals_dialogs.dart';
+import 'goals/goals_hub_screen.dart';
 import 'habits_screen.dart';
 
 class TasksScreen extends StatefulWidget {
@@ -135,77 +139,6 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                   Navigator.pop(ctx);
                 },
                 child: Text(widget.store.tr('حفظ المهمة', 'Save Task')),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showAddGoal() async {
-    final titleCtrl = TextEditingController();
-    final dateCtrl = TextEditingController();
-    String category = 'Career';
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.palette.cardBg,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.store.tr('هدف جديد', 'New Goal'),
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: context.palette.textPrimary),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: titleCtrl,
-                autofocus: true,
-                decoration: InputDecoration(labelText: widget.store.tr('عنوان الهدف', 'Goal title')),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: category,
-                      decoration: InputDecoration(labelText: widget.store.tr('التصنيف', 'Category')),
-                      items: ['Career', 'Learning', 'Health', 'Finance', 'Personal']
-                          .map((v) => DropdownMenuItem(value: v, child: Text(v, style: const TextStyle(fontSize: 13))))
-                          .toList(),
-                      onChanged: (v) => setModal(() => category = v ?? 'Career'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: dateCtrl,
-                      decoration: InputDecoration(
-                        labelText: widget.store.tr('التاريخ (اختياري)', 'Target date'),
-                        hintText: 'YYYY-MM-DD',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () {
-                  if (titleCtrl.text.trim().isEmpty) return;
-                  widget.store.addGoal(
-                    title: titleCtrl.text,
-                    category: category,
-                    targetDate: dateCtrl.text.trim(),
-                  );
-                  Navigator.pop(ctx);
-                },
-                child: Text(widget.store.tr('إضافة الهدف', 'Add Goal')),
               ),
             ],
           ),
@@ -659,8 +592,10 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
     final pendingTasks = allTasks.where((t) => !t.completed).toList();
     final completedTasks = allTasks.where((t) => t.completed).toList();
 
-    final activeGoals = store.goals.where((g) => g.progress < 100).toList();
-    final completedGoals = store.goals.where((g) => g.progress >= 100).toList();
+    final visibleGoals = store.goals.where((g) => g.status != GoalStatus.archived).toList();
+    final activeGoals = visibleGoals.where((g) => g.progress < 100 && g.status != GoalStatus.completed).toList();
+    final completedGoals = visibleGoals.where((g) => g.progress >= 100 || g.status == GoalStatus.completed).toList();
+    final overallLifePct = GoalsProgressEngine.computeOverallLifeProgress(store.goals, store.tasks);
 
     return Scaffold(
       floatingActionButton: _tabs.index == 2
@@ -668,7 +603,7 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
           : Padding(
               padding: EdgeInsets.only(bottom: MediaQuery.of(context).size.width >= 900 ? 0 : 84),
               child: FloatingActionButton.extended(
-                onPressed: () => _tabs.index == 0 ? _showAddTask() : _showAddGoal(),
+                onPressed: () => _tabs.index == 0 ? _showAddTask() : showCreateOrEditGoalSheet(context, store),
                 icon: const Icon(Icons.add_rounded),
                 label: Text(store.tr('إضافة', 'Add')),
               ),
@@ -789,11 +724,85 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                   ],
                 ),
 
-                // Tab 1: Goals
+                // Tab 1: Goals (Embedded Goals Hub entry + quick active/achieved cards)
                 ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 172),
                   children: [
-                    if (store.goals.isEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            p.tealAccent.withValues(alpha: 0.18),
+                            p.cardBg,
+                            p.primaryAccent.withValues(alpha: 0.14),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: p.tealAccent.withValues(alpha: 0.35)),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              ProgressRing(
+                                progress: overallLifePct / 100.0,
+                                size: 54,
+                                strokeWidth: 6,
+                                color: p.tealAccent,
+                                child: Text(
+                                  '$overallLifePct%',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900, color: p.textPrimary),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      store.tr('نظام الأهداف الكامل', 'Goals Hub'),
+                                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: p.textPrimary),
+                                    ),
+                                    Text(
+                                      store.tr(
+                                        '${store.activeLifeAreas.length} مجالات • ${activeGoals.length} نشط • ${completedGoals.length} مكتمل',
+                                        '${store.activeLifeAreas.length} areas • ${activeGoals.length} active • ${completedGoals.length} done',
+                                      ),
+                                      style: TextStyle(fontSize: 11.5, color: p.textSecondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton.icon(
+                                  icon: const Icon(Icons.dashboard_customize_rounded, size: 16),
+                                  label: Text(store.tr('فتح اللوحة الكاملة', 'Open Full Hub'), style: const TextStyle(fontSize: 12.5)),
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(builder: (_) => GoalsHubScreen(store: store)),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton.tonalIcon(
+                                icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                                label: Text(store.tr('قوالب', 'Templates'), style: const TextStyle(fontSize: 12)),
+                                onPressed: () => showGoalTemplatesSheet(context, store),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (visibleGoals.isEmpty)
                       EmptyStateCard(
                         icon: Icons.flag_outlined,
                         title: store.tr('لا توجد أهداف بعد', 'No goals yet'),
@@ -801,7 +810,11 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                       )
                     else ...[
                       if (activeGoals.isNotEmpty)
-                        ...activeGoals.map((g) => _buildActiveGoalCard(p, store, g))
+                        ...activeGoals.map((g) => InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => showGoalDetailSheet(context, store, g.id),
+                              child: _buildActiveGoalCard(p, store, g),
+                            ))
                       else if (completedGoals.isNotEmpty)
                         Card(
                           child: Padding(
@@ -839,7 +852,11 @@ class _TasksScreenState extends State<TasksScreen> with SingleTickerProviderStat
                           ),
                         ),
                         const SizedBox(height: 6),
-                        ...completedGoals.map((g) => _buildCompletedGoalCard(p, store, g)),
+                        ...completedGoals.map((g) => InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => showGoalDetailSheet(context, store, g.id),
+                              child: _buildCompletedGoalCard(p, store, g),
+                            )),
                       ],
                     ],
                   ],

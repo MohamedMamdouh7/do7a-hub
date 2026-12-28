@@ -3,10 +3,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import '../models/goals_models.dart';
 import '../models/hub_summaries.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/finance_engine.dart';
+import '../utils/goals_progress_engine.dart';
 import '../utils/money.dart';
 import '../utils/progress_stats.dart';
 import 'external_bridge.dart';
@@ -80,9 +82,24 @@ class HubStore extends ChangeNotifier {
   List<CalendarEventRecord> _events = [];
   List<SyncOperation> syncOps = [];
 
+  // Goals Module v2 collections
+  List<LifeAreaRecord> lifeAreas = [];
+  List<ProjectRecord> _projects = [];
+  List<ProgressLogRecord> progressLogs = [];
+  List<GoalRelationRecord> goalRelations = [];
+  List<ReviewRecord> reviews = [];
+  List<JournalEntryRecord> _journalEntries = [];
+  List<GoalTemplateRecord> goalTemplates = [];
+  List<VisionBoardItem> visionItems = [];
+  List<GoalHistoryEvent> goalHistory = [];
+
   // Active (non-deleted) getters
   List<TaskRecord> get tasks => _tasks.where((e) => e.deletedAt == null).toList();
   List<GoalRecord> get goals => _goals.where((e) => e.deletedAt == null).toList();
+  List<ProjectRecord> get projects => _projects.where((e) => e.deletedAt == null).toList();
+  List<JournalEntryRecord> get journalEntries => _journalEntries.where((e) => e.deletedAt == null).toList();
+  List<LifeAreaRecord> get activeLifeAreas =>
+      (lifeAreas.where((a) => !a.archived).toList()..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)));
   List<HabitRecord> get habits => _habits.where((e) => e.deletedAt == null).toList();
   List<HabitLogRecord> get habitLogs => _habitLogs.where((e) => e.deletedAt == null).toList();
   List<WorkoutRecord> get workouts => _workouts.where((e) => e.deletedAt == null).toList();
@@ -135,8 +152,18 @@ class HubStore extends ChangeNotifier {
     } else {
       deviceId = _uuid.v4().substring(0, 8);
     }
+    _ensureGoalsDefaults();
     _loaded = true;
     notifyListeners();
+  }
+
+  void _ensureGoalsDefaults() {
+    if (lifeAreas.isEmpty) {
+      lifeAreas = LifeAreaRecord.defaults();
+    }
+    if (goalTemplates.isEmpty) {
+      goalTemplates = GoalTemplateRecord.defaults();
+    }
   }
 
   Future<void> _persist() async {
@@ -240,6 +267,15 @@ class HubStore extends ChangeNotifier {
           'maintenance': _maintenance.map((e) => e.toJson()).toList(),
           'shoppingItems': _shoppingItems.map((e) => e.toJson()).toList(),
           'events': _events.map((e) => e.toJson()).toList(),
+          'lifeAreas': lifeAreas.map((e) => e.toJson()).toList(),
+          'projects': _projects.map((e) => e.toJson()).toList(),
+          'progressLogs': progressLogs.map((e) => e.toJson()).toList(),
+          'goalRelations': goalRelations.map((e) => e.toJson()).toList(),
+          'reviews': reviews.map((e) => e.toJson()).toList(),
+          'journalEntries': _journalEntries.map((e) => e.toJson()).toList(),
+          'goalTemplates': goalTemplates.map((e) => e.toJson()).toList(),
+          'visionItems': visionItems.map((e) => e.toJson()).toList(),
+          'goalHistory': goalHistory.map((e) => e.toJson()).toList(),
         },
         'syncOps': syncOps.map((e) => e.toJson()).toList(),
       };
@@ -314,6 +350,16 @@ class HubStore extends ChangeNotifier {
     _maintenance = parse('maintenance', MaintenanceRecord.fromJson);
     _shoppingItems = parse('shoppingItems', ShoppingItemRecord.fromJson);
     _events = parse('events', CalendarEventRecord.fromJson);
+    lifeAreas = parse('lifeAreas', LifeAreaRecord.fromJson);
+    _projects = parse('projects', ProjectRecord.fromJson);
+    progressLogs = parse('progressLogs', ProgressLogRecord.fromJson);
+    goalRelations = parse('goalRelations', GoalRelationRecord.fromJson);
+    reviews = parse('reviews', ReviewRecord.fromJson);
+    _journalEntries = parse('journalEntries', JournalEntryRecord.fromJson);
+    goalTemplates = parse('goalTemplates', GoalTemplateRecord.fromJson);
+    visionItems = parse('visionItems', VisionBoardItem.fromJson);
+    goalHistory = parse('goalHistory', GoalHistoryEvent.fromJson);
+    _ensureGoalsDefaults();
     syncOps = (map['syncOps'] as List<dynamic>? ?? [])
         .map((e) => SyncOperation.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -405,6 +451,9 @@ class HubStore extends ChangeNotifier {
       version: old.version + 1,
     );
     _tasks[idx] = updated;
+    if (updated.goalId != null && updated.goalId!.isNotEmpty) {
+      _recomputeParents(updated.goalId);
+    }
     _logOp('tasks', updated.id, 'upsert', updated.version);
     await _persist();
   }
@@ -1420,6 +1469,15 @@ class HubStore extends ChangeNotifier {
     _maintenance = [];
     _shoppingItems = [];
     _events = [];
+    _projects = [];
+    progressLogs = [];
+    goalRelations = [];
+    reviews = [];
+    _journalEntries = [];
+    visionItems = [];
+    goalHistory = [];
+    lifeAreas = LifeAreaRecord.defaults();
+    goalTemplates = GoalTemplateRecord.defaults();
     syncOps = [];
     await _persist();
   }
@@ -2004,6 +2062,658 @@ class HubStore extends ChangeNotifier {
     }
     return (updated: updated, unchanged: unchanged, found: files.length);
   }
+
+  // =========================================================================
+  // Goals Module v2 — Life Areas, Hierarchy, Metrics, Projects, Reviews, etc.
+  // =========================================================================
+
+  void _logGoalHistory(String goalId, String eventType, String summary) {
+    goalHistory.insert(
+      0,
+      GoalHistoryEvent(
+        id: _uuid.v4(),
+        goalId: goalId,
+        eventType: eventType,
+        summary: summary,
+        timestamp: _now(),
+      ),
+    );
+    if (goalHistory.length > 500) {
+      goalHistory = goalHistory.sublist(0, 500);
+    }
+  }
+
+  void _logProgress(String entityType, String entityId, int prev, int next, {double? value, String note = ''}) {
+    if (prev == next && value == null && note.isEmpty) return;
+    progressLogs.insert(
+      0,
+      ProgressLogRecord(
+        id: _uuid.v4(),
+        entityType: entityType,
+        entityId: entityId,
+        previousProgress: prev,
+        newProgress: next,
+        valueSnapshot: value,
+        note: note,
+        createdAt: _now(),
+      ),
+    );
+    if (progressLogs.length > 500) {
+      progressLogs = progressLogs.sublist(0, 500);
+    }
+  }
+
+  /// Resolves a LifeArea by ID, falling back to personal/first active area.
+  LifeAreaRecord lifeAreaById(String? id) {
+    _ensureGoalsDefaults();
+    return lifeAreas.firstWhere(
+      (a) => a.id == id,
+      orElse: () => lifeAreas.first,
+    );
+  }
+
+  Future<void> addLifeArea({
+    required String name,
+    String? nameAr,
+    String description = '',
+    String colorHex = '#2DD4BF',
+    String iconKey = 'star',
+  }) async {
+    _ensureGoalsDefaults();
+    final area = LifeAreaRecord(
+      id: 'area_${_uuid.v4().substring(0, 8)}',
+      name: name.trim(),
+      nameAr: (nameAr?.trim().isNotEmpty == true ? nameAr!.trim() : name.trim()),
+      description: description.trim(),
+      colorHex: colorHex,
+      iconKey: iconKey,
+      sortOrder: lifeAreas.length,
+    );
+    lifeAreas.add(area);
+    await _persist();
+  }
+
+  Future<void> updateLifeArea({
+    required String id,
+    String? name,
+    String? nameAr,
+    String? description,
+    String? colorHex,
+    String? iconKey,
+    bool? archived,
+  }) async {
+    final idx = lifeAreas.indexWhere((a) => a.id == id);
+    if (idx < 0) return;
+    lifeAreas[idx] = lifeAreas[idx].copyWith(
+      name: name?.trim().isNotEmpty == true ? name!.trim() : null,
+      nameAr: nameAr?.trim().isNotEmpty == true ? nameAr!.trim() : null,
+      description: description,
+      colorHex: colorHex,
+      iconKey: iconKey,
+      archived: archived,
+    );
+    await _persist();
+  }
+
+  Future<void> reorderLifeArea(String id, int delta) async {
+    final sorted = [...lifeAreas]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final idx = sorted.indexWhere((a) => a.id == id);
+    if (idx < 0) return;
+    final target = (idx + delta).clamp(0, sorted.length - 1);
+    if (target == idx) return;
+    final item = sorted.removeAt(idx);
+    sorted.insert(target, item);
+    for (var i = 0; i < sorted.length; i++) {
+      sorted[i] = sorted[i].copyWith(sortOrder: i);
+    }
+    lifeAreas = sorted;
+    await _persist();
+  }
+
+  /// Creates a rich v2 Goal with cycle safety and automatic history logging.
+  Future<GoalRecord> addGoalAdvanced({
+    required String title,
+    String description = '',
+    String? lifeAreaId,
+    String? parentGoalId,
+    GoalHierarchyLevel level = GoalHierarchyLevel.goal,
+    GoalType type = GoalType.percentage,
+    GoalStatus status = GoalStatus.active,
+    String priority = 'medium',
+    String startDate = '',
+    String targetDate = '',
+    double weight = 1,
+    String notes = '',
+    List<String> tags = const [],
+    GoalMetricConfig metric = const GoalMetricConfig(),
+    List<WeightedMilestone> weightedMilestones = const [],
+    String? linkedModule,
+  }) async {
+    final now = _now();
+    final safeArea = (lifeAreaId != null && lifeAreaId.isNotEmpty) ? lifeAreaId : 'area_personal';
+    final areaName = lifeAreaById(safeArea).name;
+    final id = _uuid.v4();
+    final safeParent = (parentGoalId != null &&
+            parentGoalId.isNotEmpty &&
+            !GoalsProgressEngine.wouldCreateParentCycle(_goals, id, parentGoalId))
+        ? parentGoalId
+        : null;
+    final g = GoalRecord(
+      id: id,
+      title: title.trim(),
+      description: description.trim(),
+      category: areaName,
+      lifeAreaId: safeArea,
+      parentGoalId: safeParent,
+      level: level,
+      type: type,
+      status: status,
+      priority: priority,
+      startDate: startDate,
+      targetDate: targetDate,
+      weight: weight > 0 ? weight : 1,
+      notes: notes.trim(),
+      tags: tags,
+      metric: metric,
+      weightedMilestones: weightedMilestones,
+      linkedModule: linkedModule,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    final computed = GoalsProgressEngine.computeGoalProgress(g, allGoals: [..._goals, g], allTasks: _tasks);
+    final saved = g.copyWith(
+      progress: computed,
+      status: computed >= 100 ? GoalStatus.completed : status,
+      completedAt: computed >= 100 ? now : null,
+    );
+    _goals.insert(0, saved);
+    _logGoalHistory(saved.id, 'created', tr('تم إنشاء الهدف', 'Goal created'));
+    _recomputeParents(saved.parentGoalId);
+    _logOp('goals', saved.id, 'upsert', saved.version);
+    await _persist();
+    return saved;
+  }
+
+  /// Updates any property on a Goal with cycle guard, postpone tracking, and history log.
+  Future<bool> updateGoalAdvanced({
+    required String id,
+    String? title,
+    String? description,
+    String? lifeAreaId,
+    String? parentGoalId,
+    bool clearParentGoalId = false,
+    GoalHierarchyLevel? level,
+    GoalType? type,
+    GoalStatus? status,
+    String? priority,
+    String? startDate,
+    String? targetDate,
+    double? weight,
+    String? notes,
+    List<String>? tags,
+    GoalMetricConfig? metric,
+    int? manualProgress,
+    String? linkedModule,
+    bool clearLinkedModule = false,
+  }) async {
+    final idx = _goals.indexWhere((g) => g.id == id);
+    if (idx < 0) return false;
+    final old = _goals[idx];
+    if (!clearParentGoalId &&
+        parentGoalId != null &&
+        parentGoalId.isNotEmpty &&
+        GoalsProgressEngine.wouldCreateParentCycle(_goals, id, parentGoalId)) {
+      return false; // Prevent circular parent-child relationship
+    }
+
+    final now = _now();
+    final nextPostpones = List<String>.from(old.postponeHistory);
+    if (targetDate != null && targetDate.isNotEmpty && old.targetDate.isNotEmpty && targetDate.compareTo(old.targetDate) > 0) {
+      nextPostpones.add('${old.targetDate} → $targetDate');
+      _logGoalHistory(id, 'postpone', '${old.targetDate} → $targetDate');
+    } else if (targetDate != null && targetDate != old.targetDate) {
+      _logGoalHistory(id, 'deadline', targetDate.isEmpty ? tr('إزالة الموعد', 'Deadline cleared') : targetDate);
+    }
+
+    if (status != null && status != old.status) {
+      _logGoalHistory(id, 'status', '${old.status.name} → ${status.name}');
+    }
+    if (priority != null && priority != old.priority) {
+      _logGoalHistory(id, 'priority', '${old.priority} → $priority');
+    }
+
+    final nextArea = lifeAreaId ?? old.lifeAreaId;
+    var updated = old.copyWith(
+      title: title?.trim().isNotEmpty == true ? title!.trim() : old.title,
+      description: description ?? old.description,
+      lifeAreaId: nextArea,
+      category: lifeAreaById(nextArea).name,
+      parentGoalId: parentGoalId,
+      clearParentGoalId: clearParentGoalId,
+      level: level ?? old.level,
+      type: type ?? old.type,
+      status: status ?? old.status,
+      priority: priority ?? old.priority,
+      startDate: startDate ?? old.startDate,
+      targetDate: targetDate ?? old.targetDate,
+      weight: weight != null && weight > 0 ? weight : old.weight,
+      notes: notes ?? old.notes,
+      tags: tags ?? old.tags,
+      metric: metric ?? old.metric,
+      progress: manualProgress ?? old.progress,
+      linkedModule: linkedModule,
+      clearLinkedModule: clearLinkedModule,
+      postponeHistory: nextPostpones,
+      updatedAt: now,
+      version: old.version + 1,
+    );
+
+    _goals[idx] = updated;
+    final nextPct = GoalsProgressEngine.computeGoalProgress(updated, allGoals: _goals, allTasks: _tasks);
+    final autoComplete = nextPct >= 100 && updated.status == GoalStatus.active;
+    updated = updated.copyWith(
+      progress: nextPct,
+      status: autoComplete ? GoalStatus.completed : updated.status,
+      completedAt: autoComplete ? now : updated.completedAt,
+    );
+    _goals[idx] = updated;
+
+    if (nextPct != old.progress) {
+      _logProgress('goal', id, old.progress, nextPct, value: updated.metric.currentValue);
+      _logGoalHistory(id, autoComplete ? 'completed' : 'progress', '${old.progress}% → $nextPct%');
+    }
+
+    _recomputeParents(old.parentGoalId);
+    if (updated.parentGoalId != old.parentGoalId) {
+      _recomputeParents(updated.parentGoalId);
+    }
+    _logOp('goals', updated.id, 'upsert', updated.version);
+    await _persist();
+    return true;
+  }
+
+  /// Updates numeric/duration/frequency currentValue and logs progress history.
+  Future<void> setGoalCurrentValue(String goalId, double newValue, {String note = ''}) async {
+    final idx = _goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final nextMetric = old.metric.copyWith(currentValue: newValue);
+    await updateGoalAdvanced(id: goalId, metric: nextMetric);
+    if (note.isNotEmpty) {
+      _logGoalHistory(goalId, 'progress', note);
+      await _persist();
+    }
+  }
+
+  Future<void> archiveGoal(String id) async {
+    final idx = _goals.indexWhere((g) => g.id == id);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final now = _now();
+    _goals[idx] = old.copyWith(
+      status: GoalStatus.archived,
+      archivedAt: now,
+      updatedAt: now,
+      version: old.version + 1,
+    );
+    _logGoalHistory(id, 'archived', tr('تمت أرشفة الهدف', 'Goal archived'));
+    _recomputeParents(old.parentGoalId);
+    await _persist();
+  }
+
+  Future<void> restoreGoal(String id) async {
+    final idx = _goals.indexWhere((g) => g.id == id);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final nextStatus = old.progress >= 100 ? GoalStatus.completed : GoalStatus.active;
+    _goals[idx] = old.copyWith(
+      status: nextStatus,
+      clearArchivedAt: true,
+      updatedAt: _now(),
+      version: old.version + 1,
+    );
+    _logGoalHistory(id, 'status', tr('تمت استعادة الهدف', 'Goal restored'));
+    _recomputeParents(old.parentGoalId);
+    await _persist();
+  }
+
+  Future<void> addWeightedMilestone(
+    String goalId, {
+    required String title,
+    String description = '',
+    String deadline = '',
+    double weight = 1,
+  }) async {
+    final idx = _goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0 || title.trim().isEmpty) return;
+    final old = _goals[idx];
+    final next = [
+      ...old.weightedMilestones,
+      WeightedMilestone(
+        id: _uuid.v4(),
+        title: title.trim(),
+        description: description.trim(),
+        deadline: deadline.trim(),
+        weight: weight > 0 ? weight : 1,
+      ),
+    ];
+    final now = _now();
+    var updated = old.copyWith(
+      type: GoalType.milestone,
+      weightedMilestones: next,
+      updatedAt: now,
+      version: old.version + 1,
+    );
+    _goals[idx] = updated;
+    final nextPct = GoalsProgressEngine.computeGoalProgress(updated, allGoals: _goals, allTasks: _tasks);
+    updated = updated.copyWith(progress: nextPct);
+    _goals[idx] = updated;
+    _logProgress('goal', goalId, old.progress, nextPct, note: title.trim());
+    _recomputeParents(updated.parentGoalId);
+    await _persist();
+  }
+
+  Future<void> toggleWeightedMilestone(String goalId, String milestoneId) async {
+    final idx = _goals.indexWhere((g) => g.id == goalId);
+    if (idx < 0) return;
+    final old = _goals[idx];
+    final now = _now();
+    final next = old.weightedMilestones
+        .map((m) => m.id == milestoneId
+            ? m.copyWith(done: !m.done, completedAt: !m.done ? now : null)
+            : m)
+        .toList();
+    var updated = old.copyWith(
+      weightedMilestones: next,
+      updatedAt: now,
+      version: old.version + 1,
+    );
+    _goals[idx] = updated;
+    final nextPct = GoalsProgressEngine.computeGoalProgress(updated, allGoals: _goals, allTasks: _tasks);
+    final doneNow = nextPct >= 100 && updated.status == GoalStatus.active;
+    updated = updated.copyWith(
+      progress: nextPct,
+      status: doneNow ? GoalStatus.completed : updated.status,
+      completedAt: doneNow ? now : updated.completedAt,
+    );
+    _goals[idx] = updated;
+    _logProgress('goal', goalId, old.progress, nextPct);
+    _recomputeParents(updated.parentGoalId);
+    await _persist();
+  }
+
+  void _recomputeParents(String? parentId) {
+    var cursor = parentId;
+    final seen = <String>{};
+    while (cursor != null && cursor.isNotEmpty && seen.add(cursor)) {
+      final pIdx = _goals.indexWhere((g) => g.id == cursor);
+      if (pIdx < 0) break;
+      final pGoal = _goals[pIdx];
+      final nextPct = GoalsProgressEngine.computeGoalProgress(pGoal, allGoals: _goals, allTasks: _tasks);
+      if (nextPct != pGoal.progress) {
+        _goals[pIdx] = pGoal.copyWith(progress: nextPct, updatedAt: _now());
+      }
+      cursor = pGoal.parentGoalId;
+    }
+  }
+
+  // ---- Projects ----
+  Future<void> addProject({
+    required String title,
+    String description = '',
+    String? parentGoalId,
+    String? lifeAreaId,
+    String startDate = '',
+    String endDate = '',
+    String priority = 'medium',
+  }) async {
+    final now = _now();
+    final pr = ProjectRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      description: description.trim(),
+      parentGoalId: parentGoalId,
+      lifeAreaId: lifeAreaId ?? 'area_personal',
+      startDate: startDate,
+      endDate: endDate,
+      priority: priority,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _projects.insert(0, pr);
+    await _persist();
+  }
+
+  Future<void> deleteProject(String id) async {
+    final idx = _projects.indexWhere((p) => p.id == id);
+    if (idx < 0) return;
+    _projects[idx] = _projects[idx].copyWith(deletedAt: _now(), updatedAt: _now());
+    await _persist();
+  }
+
+  Future<void> addProjectMilestone(String projectId, String title, {double weight = 1, String deadline = ''}) async {
+    final idx = _projects.indexWhere((p) => p.id == projectId);
+    if (idx < 0 || title.trim().isEmpty) return;
+    final old = _projects[idx];
+    final next = [
+      ...old.milestones,
+      WeightedMilestone(id: _uuid.v4(), title: title.trim(), weight: weight > 0 ? weight : 1, deadline: deadline),
+    ];
+    _projects[idx] = old.copyWith(milestones: next, updatedAt: _now());
+    await _persist();
+  }
+
+  Future<void> toggleProjectMilestone(String projectId, String milestoneId) async {
+    final idx = _projects.indexWhere((p) => p.id == projectId);
+    if (idx < 0) return;
+    final old = _projects[idx];
+    final now = _now();
+    final next = old.milestones
+        .map((m) => m.id == milestoneId ? m.copyWith(done: !m.done, completedAt: !m.done ? now : null) : m)
+        .toList();
+    _projects[idx] = old.copyWith(milestones: next, updatedAt: now);
+    await _persist();
+  }
+
+  // ---- Goal Dependencies (Cycle-Safe) ----
+  Future<bool> addGoalDependency({required String sourceGoalId, required String dependsOnGoalId}) async {
+    if (GoalsProgressEngine.wouldCreateDependencyCycle(goalRelations, sourceGoalId, dependsOnGoalId)) {
+      return false;
+    }
+    final exists = goalRelations.any((r) => r.sourceId == sourceGoalId && r.targetId == dependsOnGoalId);
+    if (exists) return true;
+    goalRelations.add(
+      GoalRelationRecord(
+        id: _uuid.v4(),
+        sourceId: sourceGoalId,
+        targetId: dependsOnGoalId,
+        createdAt: _now(),
+      ),
+    );
+    await _persist();
+    return true;
+  }
+
+  Future<void> removeGoalDependency(String relationId) async {
+    goalRelations.removeWhere((r) => r.id == relationId);
+    await _persist();
+  }
+
+  // ---- Reviews & Journal ----
+  Future<void> saveReview({
+    required String periodType,
+    required String periodKey,
+    String wins = '',
+    String challenges = '',
+    String lessons = '',
+    String nextPriorities = '',
+    String notes = '',
+  }) async {
+    reviews.insert(
+      0,
+      ReviewRecord(
+        id: _uuid.v4(),
+        periodType: periodType,
+        periodKey: periodKey,
+        wins: wins.trim(),
+        challenges: challenges.trim(),
+        lessons: lessons.trim(),
+        nextPriorities: nextPriorities.trim(),
+        notes: notes.trim(),
+        createdAt: _now(),
+      ),
+    );
+    await _persist();
+  }
+
+  Future<void> addJournalEntry({
+    required String title,
+    required String body,
+    String? date,
+    String? lifeAreaId,
+    String? goalId,
+    String? projectId,
+  }) async {
+    _journalEntries.insert(
+      0,
+      JournalEntryRecord(
+        id: _uuid.v4(),
+        date: date ?? DateUtil.todayISO(),
+        title: title.trim(),
+        body: body.trim(),
+        lifeAreaId: lifeAreaId,
+        goalId: goalId,
+        projectId: projectId,
+        createdAt: _now(),
+      ),
+    );
+    await _persist();
+  }
+
+  Future<void> deleteJournalEntry(String id) async {
+    final idx = _journalEntries.indexWhere((j) => j.id == id);
+    if (idx < 0) return;
+    final old = _journalEntries[idx];
+    _journalEntries[idx] = JournalEntryRecord(
+      id: old.id,
+      date: old.date,
+      title: old.title,
+      body: old.body,
+      lifeAreaId: old.lifeAreaId,
+      goalId: old.goalId,
+      projectId: old.projectId,
+      createdAt: old.createdAt,
+      deletedAt: _now(),
+    );
+    await _persist();
+  }
+
+  // ---- Goal Templates ----
+  Future<void> addCustomTemplate({
+    required String title,
+    required String lifeAreaId,
+    GoalType type = GoalType.numeric,
+    double defaultTarget = 100,
+    String unit = '%',
+    List<String> defaultMilestones = const [],
+  }) async {
+    goalTemplates.add(
+      GoalTemplateRecord(
+        id: 'tpl_${_uuid.v4().substring(0, 8)}',
+        title: title.trim(),
+        titleAr: title.trim(),
+        lifeAreaId: lifeAreaId,
+        type: type,
+        defaultTarget: defaultTarget,
+        unit: unit,
+        defaultMilestones: defaultMilestones,
+        isCustom: true,
+      ),
+    );
+    await _persist();
+  }
+
+  Future<GoalRecord> applyGoalTemplate(GoalTemplateRecord tpl) async {
+    return addGoalAdvanced(
+      title: tpl.displayTitle(isAr),
+      description: tpl.description,
+      lifeAreaId: tpl.lifeAreaId,
+      type: tpl.type,
+      metric: GoalMetricConfig(currentValue: 0, targetValue: tpl.defaultTarget, unit: tpl.unit),
+      weightedMilestones: tpl.defaultMilestones
+          .map((t) => WeightedMilestone(id: _uuid.v4(), title: t, weight: 1))
+          .toList(),
+    );
+  }
+
+  // ---- Vision Board ----
+  Future<void> addVisionItem({
+    required String title,
+    String caption = '',
+    String colorHex = '#2DD4BF',
+    String? linkedGoalId,
+  }) async {
+    visionItems.insert(
+      0,
+      VisionBoardItem(
+        id: _uuid.v4(),
+        title: title.trim(),
+        caption: caption.trim(),
+        colorHex: colorHex,
+        linkedGoalId: linkedGoalId,
+        createdAt: _now(),
+      ),
+    );
+    await _persist();
+  }
+
+  Future<void> deleteVisionItem(String id) async {
+    visionItems.removeWhere((v) => v.id == id);
+    await _persist();
+  }
+
+  /// Links a task directly to a goal or project.
+  Future<void> addGoalTask({
+    required String goalId,
+    required String title,
+    String dueDate = '',
+    String priority = 'medium',
+  }) async {
+    final now = _now();
+    final t = TaskRecord(
+      id: _uuid.v4(),
+      title: title.trim(),
+      priority: priority,
+      dueDate: dueDate.isEmpty ? DateUtil.todayISO() : dueDate,
+      category: 'Goal',
+      goalId: goalId,
+      createdAt: now,
+      updatedAt: now,
+      deviceId: deviceId,
+    );
+    _tasks.insert(0, t);
+    _recomputeParents(goalId);
+    _logOp('tasks', t.id, 'upsert', t.version);
+    await _persist();
+  }
+
+  /// Exports only Goals Module data as portable JSON.
+  String exportGoalsJson() => const JsonEncoder.withIndent('  ').convert({
+        'schemaVersion': 2,
+        'module': 'do7a_hub_goals',
+        'exportedAt': _now(),
+        'lifeAreas': lifeAreas.map((e) => e.toJson()).toList(),
+        'goals': _goals.map((e) => e.toJson()).toList(),
+        'projects': _projects.map((e) => e.toJson()).toList(),
+        'progressLogs': progressLogs.map((e) => e.toJson()).toList(),
+        'goalRelations': goalRelations.map((e) => e.toJson()).toList(),
+        'reviews': reviews.map((e) => e.toJson()).toList(),
+        'journalEntries': _journalEntries.map((e) => e.toJson()).toList(),
+        'goalTemplates': goalTemplates.map((e) => e.toJson()).toList(),
+        'visionItems': visionItems.map((e) => e.toJson()).toList(),
+        'goalHistory': goalHistory.map((e) => e.toJson()).toList(),
+      });
 }
 
 
