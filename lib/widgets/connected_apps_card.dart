@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/data/hub_store.dart';
 import '../core/theme/app_theme.dart';
+import '../core/utils/money.dart';
 import 'common.dart';
 
 /// Compact 2x2 grid for all 4 Connected Apps (My Finance, Habits360, CardMemo, Do7a Knowledge).
@@ -30,13 +31,41 @@ class ConnectedAppsSection extends StatelessWidget {
     }
   }
 
+  /// Returns a compact `MM/DD` badge when the summary date/updatedAt is strictly before today.
+  String? _staleBadge(String dateOrIso, String today) {
+    final raw = dateOrIso.trim();
+    if (raw.length < 10) return null;
+    final day = raw.substring(0, 10);
+    if (day.compareTo(today) < 0) {
+      return '${day.substring(5, 7)}/${day.substring(8, 10)}';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final today = DateUtil.todayISO();
     final fin = store.myFinanceSummary;
     final hab = store.habits360Summary;
     final cm = store.cardMemoSummary;
     final kn = store.do7aKnowledgeSummary;
+
+    final cmStatus = cm == null
+        ? store.tr('غير مرتبط', 'Pending')
+        : (cm.wordsToday > 0
+            ? '${cm.wordsToday} ${store.tr('كلمة', 'words')} • ${cm.weeklyTotalItems}/w'
+            : (cm.weeklyTotalItems > 0
+                ? '${cm.weeklyTotalItems} ${store.tr('عنصر/أسبوع', '/wk')}'
+                : '0 ${store.tr('كلمة', 'words')}'));
+
+    final knStatus = kn == null
+        ? store.tr('غير مرتبط', 'Pending')
+        : (kn.totalNotes > 0
+            ? '${kn.totalNotes} ${store.tr('ملاحظة', 'notes')}'
+            : (kn.tracksCount > 0 || kn.studyMinutesToday > 0
+                ? '${kn.tracksCount} ${store.tr('مسار', 'tracks')} • ${kn.studyMinutesToday}m'
+                : '0 ${store.tr('ملاحظة', 'notes')}'));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -58,6 +87,7 @@ class ConnectedAppsSection extends StatelessWidget {
                 name: 'My Finance',
                 linked: fin != null,
                 statusText: fin != null ? fin.month : store.tr('غير مرتبط', 'Pending'),
+                staleLabel: fin != null ? _staleBadge(fin.updatedAt, today) : null,
                 onTap: () => _openOrSettings(context, 'my_finance', fin != null),
               ),
             ),
@@ -69,6 +99,7 @@ class ConnectedAppsSection extends StatelessWidget {
                 name: 'Habits360',
                 linked: hab != null,
                 statusText: hab != null ? '${hab.completionPct}% • 🔥${hab.bestStreak}d' : store.tr('غير مرتبط', 'Pending'),
+                staleLabel: hab != null ? _staleBadge(hab.date.isNotEmpty ? hab.date : hab.updatedAt, today) : null,
                 onTap: () => _openOrSettings(context, 'habits360', hab != null),
               ),
             ),
@@ -83,7 +114,8 @@ class ConnectedAppsSection extends StatelessWidget {
                 accent: p.warning,
                 name: 'CardMemo',
                 linked: cm != null,
-                statusText: cm != null ? '${cm.wordsToday} ${store.tr('كلمة', 'words')}' : store.tr('غير مرتبط', 'Pending'),
+                statusText: cmStatus,
+                staleLabel: cm != null ? _staleBadge(cm.date.isNotEmpty ? cm.date : cm.updatedAt, today) : null,
                 onTap: () => _openOrSettings(context, 'cardmemo', cm != null),
               ),
             ),
@@ -94,7 +126,8 @@ class ConnectedAppsSection extends StatelessWidget {
                 accent: const Color(0xFF38BDF8),
                 name: 'Do7a Knowledge',
                 linked: kn != null,
-                statusText: kn != null ? '${kn.totalNotes} ${store.tr('ملاحظة', 'notes')}' : store.tr('غير مرتبط', 'Pending'),
+                statusText: knStatus,
+                staleLabel: kn != null ? _staleBadge(kn.date.isNotEmpty ? kn.date : kn.updatedAt, today) : null,
                 onTap: () => _openOrSettings(context, 'do7a_knowledge', kn != null),
               ),
             ),
@@ -112,6 +145,7 @@ class _CompactAppTile extends StatelessWidget {
     required this.name,
     required this.linked,
     required this.statusText,
+    this.staleLabel,
     required this.onTap,
   });
 
@@ -120,6 +154,7 @@ class _CompactAppTile extends StatelessWidget {
   final String name;
   final bool linked;
   final String statusText;
+  final String? staleLabel;
   final VoidCallback onTap;
 
   @override
@@ -146,11 +181,31 @@ class _CompactAppTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textPrimary),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.textPrimary),
+                          ),
+                        ),
+                        if (staleLabel != null) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: p.warning.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              staleLabel!,
+                              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: p.warning),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(

@@ -251,9 +251,15 @@ class HomeScreen extends StatelessWidget {
                   Expanded(
                     child: MetricTile(
                       label: extCm != null
-                          ? store.tr('كلمات اليوم', 'Words Today')
+                          ? (extCm.wordsToday == 0 && extCm.weeklyTotalItems > 0
+                              ? store.tr('إنجاز الأسبوع', 'Weekly Items')
+                              : store.tr('كلمات اليوم', 'Words Today'))
                           : store.tr('بطاقات المراجعة', 'Due Flashcards'),
-                      value: extCm != null ? '${extCm.wordsToday}' : '$dueCards',
+                      value: extCm != null
+                          ? (extCm.wordsToday == 0 && extCm.weeklyTotalItems > 0
+                              ? '${extCm.weeklyTotalItems}'
+                              : '${extCm.wordsToday}')
+                          : '$dueCards',
                       icon: Icons.school_rounded,
                       accent: p.warning,
                       onTap: () => onNavigateIndex(3),
